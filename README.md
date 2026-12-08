@@ -36,16 +36,19 @@ Dokumentacja interaktywna: http://127.0.0.1:8000/docs.
 `GET http://127.0.0.1:8000/tickets` zwraca listę zgłoszeń, początkowo `[]`.
 Zgłoszenia są przechowywane w liście `tickets` w `app/storage.py`.
 Każdy proces serwera ma własną listę. Restart lub przeładowanie kodu usuwa dane.
-`POST /tickets` przyjmuje dane zgodne z modelem `Ticket` (w tym dodatnie `id`),
-zapisuje zgłoszenie w pamięci i zwraca je ze statusem HTTP 201.
-Na tym etapie identyfikator podaje klient; jego unikalność nie jest sprawdzana.
+`POST /tickets` przyjmuje dane zgodne z modelem `TicketCreate`, bez pola `id`.
+Backend przydziela kolejny dodatni identyfikator, zapisuje zgłoszenie w pamięci
+i zwraca model `Ticket` ze statusem HTTP 201. Pole `id` przesłane przez klienta
+jest ignorowane.
+Licznik jest chroniony blokadą dla równoczesnych żądań w jednym procesie.
+Restart lub przeładowanie kodu resetuje zarówno licznik, jak i listę zgłoszeń.
 
 ## Pliki
 
 - `app/__init__.py`: pusty plik oznaczający pakiet Pythona.
 - `app/main.py`: aplikacja FastAPI i funkcje obsługujące `GET /health`, `GET /tickets` oraz `POST /tickets`.
-- `app/schemas.py`: model `Ticket` i reguły walidacji danych zgłoszenia.
-- `app/storage.py`: lista zgłoszeń przechowywana w pamięci procesu.
+- `app/schemas.py`: modele `TicketCreate` i `Ticket` oraz reguły walidacji danych zgłoszenia.
+- `app/storage.py`: lista zgłoszeń i licznik ID przechowywane w pamięci procesu.
 - `requirements.txt`: wersje bibliotek potrzebnych do uruchomienia aplikacji.
 - `.gitignore`: pliki i katalogi pomijane przez Git.
 - `README.md`: instrukcja przygotowania, uruchomienia i sprawdzenia projektu.

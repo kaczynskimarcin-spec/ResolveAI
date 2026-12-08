@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 
-from app.schemas import Ticket
-from app.storage import tickets
+from app.schemas import Ticket, TicketCreate
+from app.storage import tickets, next_ticket_id
 
 app = FastAPI()
 
@@ -17,6 +17,7 @@ def get_tickets() -> list[Ticket]:
 
 
 @app.post("/tickets", status_code=201)
-def create_ticket(ticket: Ticket) -> Ticket:
-    tickets.append(ticket)
-    return ticket
+def create_ticket(ticket: TicketCreate) -> Ticket:
+    new_ticket = Ticket(id=next_ticket_id(), **ticket.model_dump())
+    tickets.append(new_ticket)
+    return new_ticket
