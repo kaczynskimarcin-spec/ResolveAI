@@ -1,6 +1,6 @@
 # ResolveAI
 
-Minimalne API ze sprawdzeniem działania oraz tworzeniem i odczytem zgłoszeń IT w pamięci.
+Minimalne API ze sprawdzeniem działania oraz tworzeniem i odczytem zgłoszeń IT w PostgreSQL.
 
 Polecenia uruchamiaj w PowerShell, w katalogu projektu.
 
@@ -12,6 +12,49 @@ py -3.13 -m venv .venv
 ```
 
 `.venv` izoluje zależności projektu. Używamy jego interpretera bez aktywowania środowiska.
+Wymagane biblioteki bazy to SQLAlchemy 2, psycopg 3 (wariant `binary`, bez
+kompilowania sterownika), Alembic oraz `python-dotenv` do odczytu `.env`.
+
+## Przygotowanie bazy backendu
+
+Uruchom istniejący PostgreSQL:
+
+```powershell
+docker compose up -d --wait postgres
+```
+
+Jeśli `.env` jeszcze nie istnieje, przygotuj go zgodnie z sekcją usług lokalnych
+poniżej. Do istniejącego `.env` dodaj `DATABASE_URL` według `.env.example`,
+z osobnym, losowym hasłem użytkownika backendu:
+
+```dotenv
+DATABASE_URL=postgresql+psycopg://resolveai:replace-with-separate-password@127.0.0.1:5432/resolveai
+```
+
+Zastąp przykładowe hasło. Znaki specjalne w haśle muszą być zakodowane w URL
+(np. `@` jako `%40`); losowe hasło szesnastkowe nie wymaga kodowania.
+Aplikacja i Alembic czytają `.env` z katalogu projektu. Zmienne środowiskowe
+mają pierwszeństwo, co pozwala wskazać osobną bazę dla testów.
+Wymagany jest prefiks `postgresql+psycopg://`.
+
+Utwórz bazę, użytkownika i schemat:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.init_database
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m alembic current
+```
+
+`scripts.init_database` korzysta z istniejącego konta administracyjnego `n8n`
+i `POSTGRES_PASSWORD` z `.env` dla lokalnego Compose. Tworzy brakującego
+użytkownika i bazę wskazane przez `DATABASE_URL`; nie zmienia istniejących haseł.
+Użytkownik `resolveai` jest właścicielem swojej bazy, bez uprawnień superusera.
+Dane i tabele n8n pozostają w oddzielnej bazie `n8n`.
+
+Migracja `0001_create_tickets` tworzy tabelę `tickets`. Aplikacja nie tworzy
+tabel automatycznie przy starcie; przed jej uruchomieniem wykonaj migracje.
+`alembic downgrade base` usuwa tabelę wraz ze zgłoszeniami — używaj tylko wtedy,
+gdy świadomie chcesz wycofać migrację i usunąć dane.
 
 ## Uruchomienie
 
@@ -34,19 +77,50 @@ Oczekiwany wynik: HTTP 200 oraz `{"status":"ok"}`.
 Dokumentacja interaktywna: http://127.0.0.1:8000/docs.
 
 `GET http://127.0.0.1:8000/tickets` zwraca listę zgłoszeń, początkowo `[]`.
-Zgłoszenia są przechowywane w liście `tickets` w `app/storage.py`.
-Każdy proces serwera ma własną listę. Restart lub przeładowanie kodu usuwa dane.
+Zgłoszenia są przechowywane w tabeli `tickets` w bazie backendu i zwracane
+w kolejności rosnących ID.
 `POST /tickets` przyjmuje dane zgodne z modelem `TicketCreate`, bez pola `id`.
-Backend przydziela kolejny dodatni identyfikator, zapisuje zgłoszenie w pamięci
-i zwraca model `Ticket` ze statusem HTTP 201. Pole `id` przesłane przez klienta
+PostgreSQL przydziela dodatni identyfikator kolumną `GENERATED ALWAYS AS IDENTITY`.
+Backend zatwierdza transakcję i zwraca model `Ticket` ze statusem HTTP 201.
+Pole `id` przesłane przez klienta
 jest ignorowane.
-Licznik jest chroniony blokadą dla równoczesnych żądań w jednym procesie.
-Restart lub przeładowanie kodu resetuje zarówno licznik, jak i listę zgłoszeń.
+Domyślne wartości to `status="new"` i `priority="medium"`.
+Walidacja pozostaje bez zmian: tytuł ma 1–100 znaków, opis jest niepusty,
+status to `new`, `in_progress` lub `resolved`, a priorytet to `low`, `medium` lub `high`.
+Błędne dane zwracają HTTP 422 i nie są zapisywane.
+Każde żądanie otrzymuje osobną sesję SQLAlchemy, zamykaną po jego obsłużeniu.
+ID są unikalne także przy równoczesnych zapisach; mogą mieć przerwy.
+Restart backendu nie usuwa zgłoszeń ani nie resetuje numeracji.
+
+```powershell
+$ticket = @{ title = 'Awaria drukarki'; description = 'Nie drukuje' } | ConvertTo-Json
+Invoke-RestMethod http://127.0.0.1:8000/tickets -Method Post -ContentType 'application/json' -Body $ticket
+Invoke-RestMethod http://127.0.0.1:8000/tickets
+```
+
+## Testy integracyjne
+
+Po przygotowaniu bazy i migracji:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Testy używają `unittest` i klienta HTTP z biblioteki standardowej, bez dodatkowych
+zależności testowych. Łączą się z prawdziwym PostgreSQL, tworzą osobną bazę
+`resolveai_test_<losowy identyfikator>` i usuwają ją po zakończeniu.
+Wymagają lokalnego konta administracyjnego Compose i `POSTGRES_PASSWORD` z `.env`.
+Nie czyszczą docelowej bazy backendu ani bazy n8n.
+
+Sprawdzają kontrakty endpointów, zapis i odczyt, domyślne i jawne pola, walidację,
+50 równoczesnych POST z unikalnymi ID oraz odczyt i dalszy zapis po zatrzymaniu
+i ponownym uruchomieniu osobnego procesu backendu. Sprawdzają również zgodność
+modelu z migracją oraz wycofanie i ponowne wykonanie migracji na bazie testowej.
 
 ## Lokalne usługi: PostgreSQL i n8n
 
-Compose uruchamia tylko PostgreSQL i n8n. Backend nadal działa osobno i na tym
-etapie nie jest połączony z bazą. Nie uruchamiamy Ollama; docelowa integracja
+Compose uruchamia tylko PostgreSQL i n8n. Backend nadal działa osobno i łączy się
+z oddzielną bazą `resolveai` w istniejącym PostgreSQL. Nie uruchamiamy Ollama; docelowa integracja
 z OpenAI API będzie dodana w kolejnym etapie. Klucz API nie jest teraz potrzebny.
 
 Obrazy mają przypięte wersje i digesty: `postgres:18.7-bookworm` oraz
@@ -93,7 +167,7 @@ po połączeniu n8n z bazą i wykonaniu migracji.
 
 - n8n: http://localhost:5678 — przy pierwszym wejściu utwórz lokalne konto właściciela.
 - PostgreSQL: `127.0.0.1:5432`, baza i użytkownik `n8n`, hasło z `.env`.
-  To baza n8n; baza backendu będzie przygotowana osobno w kolejnym etapie.
+  To połączenie n8n; backend używa osobnej bazy i użytkownika z `DATABASE_URL`.
 
 Oba opublikowane porty są przypisane wyłącznie do `127.0.0.1`.
 n8n łączy się z bazą przez nazwę usługi `postgres` w sieci Compose i czeka
@@ -104,7 +178,7 @@ może zgłaszać brak runnera Python oraz wycofywanie wewnętrznego trybu runner
 nie blokuje to edytora ani połączenia z bazą. Osobny runner pozostaje na etap,
 w którym workflow będzie wymagał wykonywania kodu.
 
-Dane są przechowywane w wolumenach `resolveai_postgres_data` (baza)
+Dane są przechowywane w wolumenach `resolveai_postgres_data` (bazy backendu i n8n)
 i `resolveai_n8n_data` (konfiguracja n8n). Przetrwają odtworzenie kontenerów
 oraz `docker compose down`. Polecenie `docker compose down -v` usuwa je wraz z danymi.
 
@@ -127,11 +201,17 @@ $env:Path = "$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin;$env:Path"
 - `app/__init__.py`: pusty plik oznaczający pakiet Pythona.
 - `app/main.py`: aplikacja FastAPI i funkcje obsługujące `GET /health`, `GET /tickets` oraz `POST /tickets`.
 - `app/schemas.py`: modele `TicketCreate` i `Ticket` oraz reguły walidacji danych zgłoszenia.
-- `app/storage.py`: lista zgłoszeń i licznik ID przechowywane w pamięci procesu.
+- `app/config.py`: odczyt i sprawdzenie `DATABASE_URL` z `.env` lub środowiska.
+- `app/database.py`: silnik połączenia i sesja SQLAlchemy dla każdego żądania.
+- `app/models.py`: model tabeli `tickets` i ograniczenia bazy.
+- `alembic.ini`, `alembic/`: konfiguracja i migracje schematu PostgreSQL.
+- `scripts/init_database.py`: przygotowanie osobnej bazy i użytkownika backendu.
+- `tests/test_tickets.py`: testy HTTP i trwałości danych w prawdziwym PostgreSQL.
 - `requirements.txt`: wersje bibliotek potrzebnych do uruchomienia aplikacji.
 - `docker-compose.yml`: lokalne usługi PostgreSQL i n8n z trwałymi wolumenami.
-- `.env.example`: nazwy sekretów wymaganych przez Compose; wartości ustaw w `.env`.
+- `.env.example`: konfiguracja połączenia backendu i sekrety Compose; wartości ustaw w `.env`.
 - `.gitignore`: pliki i katalogi pomijane przez Git.
 - `README.md`: instrukcja przygotowania, uruchomienia i sprawdzenia projektu.
 
-Endpoint potwierdza działanie API; nie sprawdza jeszcze żadnych usług zewnętrznych.
+`/health` potwierdza działanie procesu API; jego odpowiedź pozostaje niezależna
+od dostępności bazy. Odczyt i zapis zgłoszeń wymagają działającego PostgreSQL.

@@ -1,9 +1,15 @@
-from fastapi import FastAPI
+from typing import Annotated
 
+from fastapi import Depends, FastAPI
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.database import get_session
+from app.models import TicketRecord
 from app.schemas import Ticket, TicketCreate
-from app.storage import tickets, next_ticket_id
 
 app = FastAPI()
+DatabaseSession = Annotated[Session, Depends(get_session)]
 
 
 @app.get("/health")
@@ -12,12 +18,14 @@ def health() -> dict[str, str]:
 
 
 @app.get("/tickets")
-def get_tickets() -> list[Ticket]:
-    return tickets
+def get_tickets(session: DatabaseSession) -> list[Ticket]:
+    records = session.scalars(select(TicketRecord).order_by(TicketRecord.id)).all()
+    return [Ticket.model_validate(record) for record in records]
 
 
 @app.post("/tickets", status_code=201)
-def create_ticket(ticket: TicketCreate) -> Ticket:
-    new_ticket = Ticket(id=next_ticket_id(), **ticket.model_dump())
-    tickets.append(new_ticket)
-    return new_ticket
+def create_ticket(ticket: TicketCreate, session: DatabaseSession) -> Ticket:
+    record = TicketRecord(**ticket.model_dump())
+    session.add(record)
+    session.commit()
+    return Ticket.model_validate(record)
