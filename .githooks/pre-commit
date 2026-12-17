@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+root=$(git rev-parse --show-toplevel)
+if [ -x "$root/.venv/Scripts/python.exe" ]; then
+    exec "$root/.venv/Scripts/python.exe" "$root/scripts/check_secrets.py"
+elif [ -x "$root/.venv/bin/python" ]; then
+    exec "$root/.venv/bin/python" "$root/scripts/check_secrets.py"
+else
+    exec python3 "$root/scripts/check_secrets.py"
+fi

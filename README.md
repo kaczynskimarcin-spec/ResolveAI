@@ -156,7 +156,7 @@ migracji na bazie testowej.
 
 Compose uruchamia tylko PostgreSQL i n8n. Backend nadal działa osobno i łączy się
 z oddzielną bazą `resolveai` w istniejącym PostgreSQL. Nie uruchamiamy Ollama; docelowa integracja
-z OpenAI API będzie dodana w kolejnym etapie. Klucz API nie jest teraz potrzebny.
+z OpenAI API jest dostępna jako osobny serwis opisany poniżej. CRUD nie wymaga klucza API.
 
 Obrazy mają przypięte wersje i digesty: `postgres:18.7-bookworm` oraz
 `docker.n8n.io/n8nio/n8n:3.5.6`. Wersje zweryfikowano 12.12.2026 w
@@ -231,6 +231,64 @@ do `PATH` tej sesji katalog istniejącej instalacji, np.:
 $env:Path = "$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin;$env:Path"
 ```
 
+## Serwis OpenAI
+
+`app/services/openai_service.py` udostępnia `generate_text(prompt, max_output_tokens=256)`
+i korzysta z oficjalnego OpenAI SDK oraz Responses API. Nie jest podłączony do
+endpointów zgłoszeń i nie czyta ani nie zmienia danych w bazie.
+
+Wpisz `OPENAI_API_KEY` i `OPENAI_MODEL` wyłącznie w lokalnym `.env`.
+W `.env.example` oba pola pozostają puste. Ustaw model obsługujący Responses API;
+serwis nie wybiera ani nie zmienia modelu automatycznie. Zmienne środowiskowe mają
+pierwszeństwo przed plikiem. Brak konfiguracji zwraca `OpenAIConfigurationError`.
+
+```python
+from app.services.openai_service import generate_text
+
+text = generate_text("Reply with the single word OK.")
+```
+
+Serwis wysyła zapytania wyłącznie do `https://api.openai.com/v1`, ustawia timeout
+30 sekund, wyłącza automatyczne ponowienia i przekazuje `store=False`.
+Limit tokenów wyjściowych obejmuje także ewentualne tokeny rozumowania modelu.
+Timeout jest zgłaszany jako `OpenAIServiceTimeoutError`; błędy połączenia i API
+jako `OpenAIServiceError`. Komunikaty nie zawierają treści błędu SDK, żądania ani
+klucza. Odpowiedź nieukończona lub bez tekstu również jest traktowana jako błąd.
+Klient SDK jest zamykany po zakończeniu wywołania, także w razie błędu.
+Zachowanie SDK opisuje [oficjalna dokumentacja OpenAI](https://developers.openai.com/api/reference/python).
+
+Standardowy zestaw testów obejmuje mocki sukcesu, timeoutu, błędów połączenia,
+HTTP 400/401/403/429/500/503, brakującej konfiguracji i odpowiedzi nieukończonych.
+Nie wykonuje płatnych wywołań API. Test rzeczywisty wymaga jawnego włączenia:
+
+```powershell
+$env:RUN_OPENAI_LIVE_TEST = '1'
+try {
+    .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_openai_service_live.py -v
+} finally {
+    Remove-Item Env:\RUN_OPENAI_LIVE_TEST
+}
+```
+
+Test rzeczywisty wykonuje jedno małe zapytanie „Reply with the single word OK.”,
+bez danych zgłoszeń, z limitem 256 tokenów i bez automatycznych ponowień.
+Jest rozliczany przez OpenAI według użytego modelu.
+
+### Ochrona klucza przed commitem
+
+`.env` i jego kopie `.env.*` są ignorowane przez Git; wyjątkiem jest pusty
+szablon `.env.example`. Po sklonowaniu repozytorium włącz lokalny hook:
+
+```powershell
+git config --local core.hooksPath .githooks
+```
+
+Hook `pre-commit` uruchamia `scripts/check_secrets.py`, który sprawdza zawartość
+indeksu Git. Blokuje także wymuszone dodanie `.env`, rozpoznane klucze OpenAI
+oraz aktualny lokalny klucz w dowolnym dodawanym pliku. Nie wypisuje wykrytego
+sekretu. `.env.example` może zawierać tylko nazwy zmiennych i bezpieczne przykłady.
+Nie umieszczaj klucza w kodzie, README, testach ani w argumentach poleceń.
+
 ## Pliki
 
 - `app/__init__.py`: pusty plik oznaczający pakiet Pythona.
@@ -242,6 +300,10 @@ $env:Path = "$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin;$env:Path"
 - `alembic.ini`, `alembic/`: konfiguracja i migracje schematu PostgreSQL.
 - `scripts/init_database.py`: przygotowanie osobnej bazy i użytkownika backendu.
 - `tests/test_tickets.py`: testy HTTP i trwałości danych w prawdziwym PostgreSQL.
+- `app/services/openai_service.py`: niezależny klient Responses API i bezpieczne błędy.
+- `tests/test_openai_service.py`: testy serwisu z mockami, bez dostępu do API.
+- `tests/test_openai_service_live.py`: ręcznie włączany test jednego rzeczywistego zapytania.
+- `scripts/check_secrets.py`, `.githooks/`: kontrola sekretów przed lokalnym commitem.
 - `requirements.txt`: wersje bibliotek potrzebnych do uruchomienia aplikacji.
 - `docker-compose.yml`: lokalne usługi PostgreSQL i n8n z trwałymi wolumenami.
 - `.env.example`: konfiguracja połączenia backendu i sekrety Compose; wartości ustaw w `.env`.
