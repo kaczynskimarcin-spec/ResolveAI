@@ -106,7 +106,7 @@ class TicketPersistenceTests(unittest.TestCase):
                 cls.process.wait(timeout=10)
 
     @classmethod
-    def request(cls, method, path, payload=None):
+    def request(cls, method, path, payload=None, *, raw=False):
         body = None if payload is None else json.dumps(payload).encode("utf-8")
         request = Request(cls.base_url + path, data=body, method=method)
         if body is not None:
@@ -116,7 +116,10 @@ class TicketPersistenceTests(unittest.TestCase):
         except HTTPError as error:
             response = error
         with response:
-            return response.code, json.loads(response.read().decode("utf-8"))
+            body = response.read()
+            if raw:
+                return response.code, body
+            return response.code, json.loads(body.decode("utf-8")) if body else None
 
     def setUp(self) -> None:
         with self.connect() as connection:
@@ -126,8 +129,141 @@ class TicketPersistenceTests(unittest.TestCase):
         self.assertEqual(self.request("GET", "/health"), (200, {"status": "ok"}))
         status, schema = self.request("GET", "/openapi.json")
         self.assertEqual(status, 200)
-        self.assertEqual(set(schema["paths"]), {"/health", "/tickets"})
+        self.assertEqual(set(schema["paths"]), {"/health", "/tickets", "/tickets/{ticket_id}"})
         self.assertEqual(set(schema["paths"]["/tickets"]), {"get", "post"})
+        operations = schema["paths"]["/tickets/{ticket_id}"]
+        self.assertEqual(set(operations), {"get", "patch", "delete"})
+        self.assertNotIn("content", operations["delete"]["responses"]["204"])
+
+    def test_get_ticket_by_id(self):
+        status, created = self.request(
+            "POST", "/tickets", {"title": "Read by ID", "description": "Details"}
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(self.request("GET", f"/tickets/{created['id']}"), (200, created))
+
+    def test_patch_only_supplied_fields(self):
+        payload = {
+            "title": "Original title", "description": "Original description",
+            "status": "in_progress", "priority": "high",
+        }
+        status, created = self.request("POST", "/tickets", payload)
+        self.assertEqual(status, 201)
+        path = f"/tickets/{created['id']}"
+        expected = dict(created, title="Updated title")
+        self.assertEqual(self.request("PATCH", path, {"title": expected["title"]}), (200, expected))
+        self.assertEqual(self.request("GET", path), (200, expected))
+        self.assertEqual(self.request("GET", "/tickets"), (200, [expected]))
+        with self.connect() as connection:
+            row = connection.execute(
+                "SELECT title, description, status, priority FROM tickets WHERE id = %s",
+                (created["id"],),
+            ).fetchone()
+        self.assertEqual(row, (expected["title"], payload["description"], "in_progress", "high"))
+
+    def test_patch_each_field_and_empty_payload(self):
+        status, created = self.request(
+            "POST", "/tickets", {"title": "Issue", "description": "Details"}
+        )
+        self.assertEqual(status, 201)
+        path = f"/tickets/{created['id']}"
+        expected = dict(created)
+        for field, value in (
+            ("title", "\u017b" * 100), ("description", "Changed description"),
+            ("status", "resolved"), ("priority", "low"),
+        ):
+            with self.subTest(field=field):
+                expected[field] = value
+                self.assertEqual(self.request("PATCH", path, {field: value}), (200, expected))
+                self.assertEqual(self.request("GET", path), (200, expected))
+        self.assertEqual(self.request("PATCH", path, {}), (200, expected))
+        defaults = {"status": "new", "priority": "medium"}
+        expected.update(defaults)
+        self.assertEqual(self.request("PATCH", path, defaults), (200, expected))
+
+    def test_patch_validation_does_not_change_ticket(self):
+        status, created = self.request(
+            "POST", "/tickets", {"title": "Original title", "description": "Details"}
+        )
+        self.assertEqual(status, 201)
+        path = f"/tickets/{created['id']}"
+        invalid = [
+            {"title": ""}, {"title": "x" * 101}, {"description": ""},
+            {"status": "invalid"}, {"priority": "invalid"}, {"title": 123},
+            {"id": 9999}, {"unknown_field": "value"},
+            {"title": "Must not be written", "status": "invalid"},
+            *({field: None} for field in ("title", "description", "status", "priority")),
+            [],
+        ]
+        for payload in invalid:
+            with self.subTest(payload=payload):
+                code, body = self.request("PATCH", path, payload)
+                self.assertEqual(code, 422)
+                self.assertIsInstance(body["detail"], list)
+                self.assertEqual(self.request("GET", path), (200, created))
+        self.assertEqual(self.request("PATCH", path)[0], 422)
+        self.assertEqual(self.request("GET", "/tickets"), (200, [created]))
+
+    def test_missing_ticket_returns_404(self):
+        expected = (404, {"detail": "Ticket not found"})
+        for method in ("GET", "PATCH", "DELETE"):
+            with self.subTest(method=method):
+                payload = {"title": "Missing"} if method == "PATCH" else None
+                self.assertEqual(self.request(method, "/tickets/9999", payload), expected)
+        self.assertEqual(self.request("GET", "/tickets"), (200, []))
+
+    def test_invalid_ticket_ids_return_422(self):
+        for ticket_id in ("invalid", "0", "-1", "1.5"):
+            for method in ("GET", "PATCH", "DELETE"):
+                with self.subTest(ticket_id=ticket_id, method=method):
+                    payload = {} if method == "PATCH" else None
+                    code, body = self.request(method, f"/tickets/{ticket_id}", payload)
+                    self.assertEqual(code, 422)
+                    self.assertIsInstance(body["detail"], list)
+
+    def test_delete_ticket_returns_empty_204(self):
+        status, created = self.request(
+            "POST", "/tickets", {"title": "Delete me", "description": "Details"}
+        )
+        self.assertEqual(status, 201)
+        path = f"/tickets/{created['id']}"
+        self.assertEqual(self.request("DELETE", path, raw=True), (204, b""))
+        self.assertEqual(self.request("GET", "/tickets"), (200, []))
+        for method in ("GET", "PATCH", "DELETE"):
+            with self.subTest(method=method):
+                payload = {} if method == "PATCH" else None
+                self.assertEqual(
+                    self.request(method, path, payload), (404, {"detail": "Ticket not found"})
+                )
+        with self.connect() as connection:
+            count = connection.execute("SELECT count(*) FROM tickets").fetchone()[0]
+        self.assertEqual(count, 0)
+
+    def test_patch_and_delete_persist_after_restart(self):
+        status, kept = self.request(
+            "POST", "/tickets", {"title": "Keep me", "description": "Details"}
+        )
+        self.assertEqual(status, 201)
+        status, deleted = self.request(
+            "POST", "/tickets", {"title": "Delete me", "description": "Details"}
+        )
+        self.assertEqual(status, 201)
+        expected = dict(kept, status="resolved")
+        self.assertEqual(
+            self.request("PATCH", f"/tickets/{kept['id']}", {"status": "resolved"}),
+            (200, expected),
+        )
+        self.assertEqual(
+            self.request("DELETE", f"/tickets/{deleted['id']}", raw=True), (204, b"")
+        )
+        self.stop_backend()
+        self.start_backend()
+        self.assertEqual(self.request("GET", f"/tickets/{kept['id']}"), (200, expected))
+        self.assertEqual(
+            self.request("GET", f"/tickets/{deleted['id']}"),
+            (404, {"detail": "Ticket not found"}),
+        )
+        self.assertEqual(self.request("GET", "/tickets"), (200, [expected]))
 
     def test_create_read_defaults_and_server_id(self):
         self.assertEqual(self.request("GET", "/tickets"), (200, []))

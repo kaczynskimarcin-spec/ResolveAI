@@ -1,6 +1,6 @@
 # ResolveAI
 
-Minimalne API ze sprawdzeniem działania oraz tworzeniem i odczytem zgłoszeń IT w PostgreSQL.
+API ze sprawdzeniem działania oraz tworzeniem, odczytem, aktualizacją i usuwaniem zgłoszeń IT w PostgreSQL.
 
 Polecenia uruchamiaj w PowerShell, w katalogu projektu.
 
@@ -94,8 +94,40 @@ Restart backendu nie usuwa zgłoszeń ani nie resetuje numeracji.
 
 ```powershell
 $ticket = @{ title = 'Awaria drukarki'; description = 'Nie drukuje' } | ConvertTo-Json
-Invoke-RestMethod http://127.0.0.1:8000/tickets -Method Post -ContentType 'application/json' -Body $ticket
+$created = Invoke-RestMethod http://127.0.0.1:8000/tickets -Method Post -ContentType 'application/json' -Body $ticket
+$created
 Invoke-RestMethod http://127.0.0.1:8000/tickets
+```
+
+## Pojedyncze zgłoszenie
+
+| Metoda i ścieżka | Wynik |
+| --- | --- |
+| `GET /tickets/{ticket_id}` | HTTP 200 i obiekt `Ticket`. |
+| `PATCH /tickets/{ticket_id}` | HTTP 200 i pełny obiekt `Ticket` po aktualizacji. |
+| `DELETE /tickets/{ticket_id}` | HTTP 204 z pustym body po zatwierdzeniu usunięcia. |
+
+`ticket_id` musi być dodatnią liczbą całkowitą; niepoprawne ID zwraca HTTP 422.
+Dla poprawnego ID, którego nie ma w bazie, każda z tych trzech metod zwraca
+HTTP 404 i `{"detail":"Ticket not found"}`. Po usunięciu zgłoszenie znika
+także z listy, a kolejne GET, PATCH lub DELETE dla jego ID zwracają 404.
+
+PATCH przyjmuje dowolny podzbiór pól `title`, `description`, `status`, `priority`.
+Zmienia wyłącznie przesłane pola, pozostawiając pozostałe wartości i ID bez zmian.
+Obowiązują te same ograniczenia wartości co przy tworzeniu zgłoszenia.
+Jawne `null`, nieznane pola i próba zmiany `id` zwracają HTTP 422.
+Całe żądanie jest walidowane przed zapisem: błąd jednego pola nie zapisze pozostałych.
+Pusty obiekt `{}` jest dozwolony i zwraca bieżące zgłoszenie bez zmian.
+Aktualizacje i usunięcia są trwałe po restarcie backendu.
+
+Przykład dla zgłoszenia utworzonego powyżej:
+
+```powershell
+$ticketUrl = "http://127.0.0.1:8000/tickets/$($created.id)"
+Invoke-RestMethod $ticketUrl
+$patch = @{ status = 'in_progress' } | ConvertTo-Json
+Invoke-RestMethod $ticketUrl -Method Patch -ContentType 'application/json' -Body $patch
+Invoke-WebRequest $ticketUrl -Method Delete -UseBasicParsing | Select-Object StatusCode, Content
 ```
 
 ## Testy integracyjne
@@ -114,8 +146,11 @@ Nie czyszczą docelowej bazy backendu ani bazy n8n.
 
 Sprawdzają kontrakty endpointów, zapis i odczyt, domyślne i jawne pola, walidację,
 50 równoczesnych POST z unikalnymi ID oraz odczyt i dalszy zapis po zatrzymaniu
-i ponownym uruchomieniu osobnego procesu backendu. Sprawdzają również zgodność
-modelu z migracją oraz wycofanie i ponowne wykonanie migracji na bazie testowej.
+i ponownym uruchomieniu osobnego procesu backendu. Obejmują również GET po ID,
+częściowy PATCH, brak zapisu przy błędnej aktualizacji, odpowiedzi 404/422,
+DELETE z pustym body 204 oraz trwałość aktualizacji i usunięć po restarcie.
+Sprawdzają także zgodność modelu z migracją oraz wycofanie i ponowne wykonanie
+migracji na bazie testowej.
 
 ## Lokalne usługi: PostgreSQL i n8n
 
@@ -199,8 +234,8 @@ $env:Path = "$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin;$env:Path"
 ## Pliki
 
 - `app/__init__.py`: pusty plik oznaczający pakiet Pythona.
-- `app/main.py`: aplikacja FastAPI i funkcje obsługujące `GET /health`, `GET /tickets` oraz `POST /tickets`.
-- `app/schemas.py`: modele `TicketCreate` i `Ticket` oraz reguły walidacji danych zgłoszenia.
+- `app/main.py`: aplikacja FastAPI, `GET /health` oraz CRUD zgłoszeń pod `/tickets` i `/tickets/{ticket_id}`.
+- `app/schemas.py`: modele `TicketCreate`, `TicketUpdate` i `Ticket` oraz reguły walidacji danych zgłoszenia.
 - `app/config.py`: odczyt i sprawdzenie `DATABASE_URL` z `.env` lub środowiska.
 - `app/database.py`: silnik połączenia i sesja SQLAlchemy dla każdego żądania.
 - `app/models.py`: model tabeli `tickets` i ograniczenia bazy.
