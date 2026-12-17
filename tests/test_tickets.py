@@ -129,7 +129,7 @@ class TicketPersistenceTests(unittest.TestCase):
         self.assertEqual(self.request("GET", "/health"), (200, {"status": "ok"}))
         status, schema = self.request("GET", "/openapi.json")
         self.assertEqual(status, 200)
-        self.assertEqual(set(schema["paths"]), {"/health", "/tickets", "/tickets/{ticket_id}"})
+        self.assertEqual(set(schema["paths"]), {"/health", "/tickets", "/tickets/{ticket_id}", "/playground/generate"})
         self.assertEqual(set(schema["paths"]["/tickets"]), {"get", "post"})
         operations = schema["paths"]["/tickets/{ticket_id}"]
         self.assertEqual(set(operations), {"get", "patch", "delete"})

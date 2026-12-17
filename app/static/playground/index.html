@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Playground · ResolveAI</title>
+  <link rel="stylesheet" href="/playground/assets/style.css">
+  <script src="/playground/assets/playground.js" defer></script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="/playground"><span class="brand-mark">R</span>ResolveAI</a><span class="environment">Lokalny playground</span></header>
+  <main>
+    <div class="intro"><p class="eyebrow">PRZESTRZEŃ DO EKSPERYMENTÓW</p><h1>AI Playground</h1><p>Sprawdź instrukcje i odpowiedzi. Każde zapytanie uruchamiasz samodzielnie.</p></div>
+    <div class="workspace">
+      <section class="card" aria-labelledby="request-heading">
+        <div class="card-heading"><span class="step">01</span><h2 id="request-heading">Przygotuj zapytanie</h2></div>
+        <form id="playground-form">
+          <fieldset class="mode-picker"><legend>Tryb działania</legend><div class="mode-options">
+            <label><input type="radio" name="mode" value="mock" checked><span>Mock <small>Bezpłatny</small></span></label>
+            <label><input type="radio" name="mode" value="openai"><span>OpenAI <small>Rzeczywiste API</small></span></label>
+          </div></fieldset>
+          <p id="mode-note" class="notice">Mock nie łączy się z OpenAI. Tokeny i czas są symulowane, koszt wynosi 0 USD.</p>
+          <label for="instructions">Instrukcje systemowe <span class="optional">opcjonalne</span></label>
+          <textarea id="instructions" name="instructions" rows="4" maxlength="10000">Jesteś pomocnym asystentem IT. Odpowiadaj krótko i konkretnie po polsku.</textarea>
+          <label for="ticket">Treść zgłoszenia</label>
+          <textarea id="ticket" name="ticket" rows="7" required maxlength="20000" placeholder="Np. Po aktualizacji systemu nie mogę połączyć się z firmowym VPN…"></textarea>
+          <div class="token-setting"><div><label for="max-output-tokens">Limit tokenów wyjściowych</label><p class="hint">16–4096. Obejmuje także tokeny rozumowania.</p></div><input id="max-output-tokens" name="max_output_tokens" type="number" min="16" max="4096" step="1" value="256" required></div>
+          <button id="send-button" type="button"><span id="button-label">Przetestuj w trybie mock</span><span aria-hidden="true">↗</span></button>
+          <p class="privacy">Klucz API pozostaje na serwerze. Treść nie jest zapisywana w bazie ani w pamięci przeglądarki.</p>
+        </form>
+      </section>
+      <section class="card result-card" aria-labelledby="result-heading">
+        <div class="card-heading"><span class="step">02</span><h2 id="result-heading">Odpowiedź i metryki</h2><span id="result-mode" class="badge" hidden></span></div>
+        <p id="status" class="status" role="status" aria-live="polite">Gotowy do testu</p>
+        <p id="error" class="error" role="alert" hidden></p>
+        <pre id="answer" class="answer empty">Tutaj pojawi się odpowiedź.
+
+Wypełnij treść i kliknij przycisk. Samo otwarcie strony ani zmiana pól nie wysyła zapytania.</pre>
+        <dl class="metrics">
+          <div class="model-metric"><dt>Model</dt><dd id="model">—</dd></div>
+          <div><dt>Czas odpowiedzi</dt><dd id="elapsed">—</dd></div><div><dt>Szacunkowy koszt</dt><dd id="cost">—</dd></div>
+          <div><dt>Tokeny wejściowe</dt><dd id="input-tokens">—</dd></div><div><dt>Tokeny wyjściowe</dt><dd id="output-tokens">—</dd></div>
+          <div><dt>Wejście z cache</dt><dd id="cached-tokens">—</dd></div><div><dt>Tokeny łącznie</dt><dd id="total-tokens">—</dd></div>
+        </dl>
+        <p id="cost-note" class="hint">W trybie OpenAI zużycie pochodzi z odpowiedzi API.</p>
+        <p id="pricing-info" class="hint" hidden>Stawki sprawdzone: <span id="pricing-date"></span> · <a href="https://developers.openai.com/api/docs/pricing?latest-pricing=standard" target="_blank" rel="noreferrer">Cennik OpenAI</a></p>
+      </section>
+    </div>
+    <footer>Eksperymentuj świadomie. Tryb OpenAI wysyła treść do API dopiero po kliknięciu i może naliczyć opłatę.</footer>
+  </main>
+</body>
+</html>

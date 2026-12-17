@@ -11,6 +11,7 @@ from app.services.openai_service import (
     OpenAIConfigurationError,
     OpenAIServiceError,
     OpenAIServiceTimeoutError,
+    generate_response,
     generate_text,
 )
 
@@ -45,6 +46,33 @@ class OpenAIServiceTests(unittest.TestCase):
         self.assertEqual(self.sdk.call_args.kwargs["api_key"], "environment-key")
         self.assertEqual(self.client.responses.create.call_args.kwargs["model"], "environment-model")
         self.assertEqual(self.client.responses.create.call_args.kwargs["max_output_tokens"], 32)
+
+    def test_detailed_response_preserves_usage_and_system_instructions(self):
+        self.client.responses.create.return_value = SimpleNamespace(
+            status="completed", output_text="Detailed answer", model="test-model-2026-12-17",
+            usage=SimpleNamespace(input_tokens=100, output_tokens=20, total_tokens=120,
+                                  input_tokens_details=SimpleNamespace(cached_tokens=40)),
+            incomplete_details=None,
+        )
+        with patch("app.services.openai_service.perf_counter", side_effect=[10.0, 10.25]):
+            result = generate_response("Ticket", instructions="System instructions", max_output_tokens=64)
+        self.client.responses.create.assert_called_once_with(
+            model="test-model", input="Ticket", instructions="System instructions",
+            service_tier="default", max_output_tokens=64, store=False,
+        )
+        self.assertEqual((result.text, result.model, result.elapsed_ms), ("Detailed answer", "test-model-2026-12-17", 250.0))
+        self.assertEqual((result.input_tokens, result.output_tokens, result.total_tokens, result.cached_input_tokens), (100, 20, 120, 40))
+
+    def test_detailed_response_exposes_incomplete_usage_without_retry(self):
+        self.client.responses.create.return_value = SimpleNamespace(
+            status="incomplete", output_text="", model="test-model",
+            usage=SimpleNamespace(input_tokens=10, output_tokens=16, total_tokens=26,
+                                  input_tokens_details=SimpleNamespace(cached_tokens=0)),
+            incomplete_details=SimpleNamespace(reason="max_output_tokens"),
+        )
+        result = generate_response("Ticket", instructions="", max_output_tokens=16)
+        self.assertEqual((result.status, result.incomplete_reason, result.output_tokens), ("incomplete", "max_output_tokens", 16))
+        self.client.responses.create.assert_called_once()
 
     def test_missing_configuration_does_not_send_request(self):
         for field in ("OPENAI_API_KEY", "OPENAI_MODEL"):

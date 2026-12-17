@@ -130,6 +130,54 @@ Invoke-RestMethod $ticketUrl -Method Patch -ContentType 'application/json' -Body
 Invoke-WebRequest $ticketUrl -Method Delete -UseBasicParsing | Select-Object StatusCode, Content
 ```
 
+## AI Playground
+
+Po uruchomieniu backendu otwórz **http://127.0.0.1:8000/playground**.
+Strona używa wyłącznie HTML, CSS i JavaScript serwowanych przez FastAPI:
+nie wymaga npm, bundlera ani frameworka frontendowego.
+
+Wypełnij instrukcje systemowe (opcjonalne), treść zgłoszenia i limit tokenów
+wyjściowych (16–4096, domyślnie 256), wybierz tryb i kliknij przycisk wysłania.
+Otwarcie strony, edycja pól ani zmiana trybu nie uruchamiają zapytania do API.
+Przycisk jest blokowany podczas oczekiwania; nie ma automatycznych ponowień.
+
+- **Mock** jest domyślny i bezpłatny. Nie inicjuje klienta OpenAI i nie wymaga
+  jego klucza. Odpowiedź, czas i przybliżone tokeny są oznaczone jako symulacja,
+  a koszt wynosi 0 USD.
+- **OpenAI** korzysta z `OPENAI_API_KEY` i `OPENAI_MODEL` wyłącznie na serwerze.
+  Instrukcje są przekazywane w polu `instructions`, a treść w `input` Responses API.
+  Każde kliknięcie wykonuje jedno zapytanie z `store=False`, bez narzędzi
+  i bez zapisywania treści w bazie lub localStorage.
+
+`POST /playground/generate` przyjmuje `instructions`, `ticket`, `max_output_tokens`
+i `mock` (domyślnie `true`). Zwraca tekst, faktyczną nazwę modelu, czas wywołania,
+tokeny wejściowe/wyjściowe/łączne, wejście z cache i szacunkowy koszt USD.
+Limit instrukcji to 10 000 znaków, treści 20 000; błędne dane zwracają 422.
+Brak konfiguracji zwraca 503, timeout 504, pozostałe błędy API 502, bez sekretów.
+
+W trybie OpenAI tokeny pochodzą z `usage` API, także dla odpowiedzi przerwanych
+limitem. Interfejs oznacza taką odpowiedź jako nieukończoną i pozostawia jej
+metryki, również jeśli model zużył limit na rozumowanie bez widocznego tekstu.
+Dotychczasowe `generate_text()` nadal zgłasza nieukończoną odpowiedź jako błąd.
+`generate_response()` udostępnia szczegółowy wynik potrzebny Playground.
+
+Koszt to szacunek standardowego przetwarzania tekstowego USD, bez podatków,
+indywidualnych rabatów i dodatkowych usług. Playground żąda `service_tier="default"`.
+Stawki sprawdzono 17.12.2026 w [oficjalnym cenniku OpenAI](https://developers.openai.com/api/docs/pricing?latest-pricing=standard):
+
+| Model | Wejście / 1 mln | Wejście z cache / 1 mln | Wyjście / 1 mln |
+| --- | --- | --- | --- |
+| `gpt-6-luna` | 0,10 USD | 0,01 USD | 0,50 USD |
+| `gpt-6.1-terra` | 1,00 USD | 0,05 USD | 5,00 USD |
+| `gpt-6.2-sol` | 2,00 USD | 0,10 USD | 10,00 USD |
+| `gpt-6.3-astra` | 8,00 USD | 0,40 USD | 40,00 USD |
+
+Wzór: `((wejście - cache) × stawka wejścia + cache × stawka cache + wyjście × stawka wyjścia) / 1 000 000`.
+Stawki dotyczą krótkiego kontekstu; ograniczenia rozmiaru formularza utrzymują
+wejście poniżej progu długiego kontekstu. Dla nieznanego modelu albo brakującego
+zużycia tokenów zwracane jest `null` i wyświetlane „Brak wyceny”, zamiast fikcyjnej
+kwoty. Przy zmianie cennika zaktualizuj `app/services/openai_pricing.py` i datę weryfikacji.
+
 ## Testy integracyjne
 
 Po przygotowaniu bazy i migracji:
@@ -151,6 +199,22 @@ częściowy PATCH, brak zapisu przy błędnej aktualizacji, odpowiedzi 404/422,
 DELETE z pustym body 204 oraz trwałość aktualizacji i usunięć po restarcie.
 Sprawdzają także zgodność modelu z migracją oraz wycofanie i ponowne wykonanie
 migracji na bazie testowej.
+
+Testy Playground używają lokalnego HTTP i mocków SDK: sprawdzają domyślny brak
+wywołań OpenAI, przekazywanie instrukcji i limitu, metadane, koszt z cache,
+nieznane stawki, odpowiedzi nieukończone, walidację, błędy i brak dostępu do `.env`.
+Opcjonalny test prawdziwej przeglądarki wykorzystuje już zainstalowane Node.js
+z obsługą WebSocket oraz Chrome/Edge/Chromium, bez instalowania pakietów:
+
+```powershell
+node tests/playground_browser.mjs
+```
+
+Można ustawić `PLAYGROUND_BROWSER` na ścieżkę do Chromium. Test uruchamia
+tymczasowy lokalny backend i osobny profil przeglądarki. Sprawdza kliknięcia,
+walidację formularza, podwójne kliknięcie, mock, metryki, błędy, ochronę przed
+wykonaniem HTML odpowiedzi i układ mobilny. Żądania w trybie OpenAI przechwytuje
+w przeglądarce i zastępuje odpowiedziami testowymi, więc nie nalicza opłat.
 
 ## Lokalne usługi: PostgreSQL i n8n
 
@@ -241,8 +305,8 @@ Wpisz `OPENAI_API_KEY` i `OPENAI_MODEL` wyłącznie w lokalnym `.env`.
 W `.env.example` oba pola pozostają puste. Ustaw model obsługujący Responses API;
 serwis nie wybiera ani nie zmienia modelu automatycznie. Zmienne środowiskowe mają
 pierwszeństwo przed plikiem. Brak konfiguracji zwraca `OpenAIConfigurationError`.
-Aktualna integracja pozostaje osobnym serwisem: nie analizuje zgłoszeń,
-nie dodaje endpointów AI i nie zmienia odpowiedzi `/health`.
+Integracja jest używana przez ręczny Playground; nie pobiera zgłoszeń z bazy
+i nie zmienia odpowiedzi CRUD ani `/health`.
 
 Sprawdzenie rzeczywistego połączenia z konfiguracją z `.env`:
 
@@ -268,7 +332,8 @@ Serwis wysyła zapytania wyłącznie do `https://api.openai.com/v1`, ustawia tim
 Limit tokenów wyjściowych obejmuje także ewentualne tokeny rozumowania modelu.
 Timeout jest zgłaszany jako `OpenAIServiceTimeoutError`; błędy połączenia i API
 jako `OpenAIServiceError`. Komunikaty nie zawierają treści błędu SDK, żądania ani
-klucza. Odpowiedź nieukończona lub bez tekstu również jest traktowana jako błąd.
+klucza. W `generate_text()` odpowiedź nieukończona lub bez tekstu jest błędem;
+Playground może pokazać częściowy wynik z metrykami po osiągnięciu limitu.
 Klient SDK jest zamykany po zakończeniu wywołania, także w razie błędu.
 Zachowanie SDK opisuje [oficjalna dokumentacja OpenAI](https://developers.openai.com/api/reference/python).
 
@@ -321,6 +386,10 @@ Nie umieszczaj klucza w kodzie, README, testach ani w argumentach poleceń.
 - `scripts/init_database.py`: przygotowanie osobnej bazy i użytkownika backendu.
 - `tests/test_tickets.py`: testy HTTP i trwałości danych w prawdziwym PostgreSQL.
 - `app/services/openai_service.py`: niezależny klient Responses API i bezpieczne błędy.
+- `app/playground.py`: strona Playground, walidacja żądania, mock i endpoint generowania.
+- `app/static/playground/`: HTML, CSS i JavaScript interfejsu bez frameworka.
+- `app/services/openai_pricing.py`: zweryfikowane stawki i szacowanie kosztu z cache.
+- `tests/test_playground.py`, `tests/playground_browser.mjs`: testy API i przeglądarki bez opłat.
 - `tests/test_openai_service.py`: testy serwisu z mockami, bez dostępu do API.
 - `tests/test_openai_service_live.py`: ręcznie włączany test jednego rzeczywistego zapytania.
 - `scripts/check_openai.py`: jedno rzeczywiste sprawdzenie połączenia z bezpiecznym wynikiem.

@@ -1,14 +1,18 @@
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Path, Response
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_session
 from app.models import TicketRecord
+from app.playground import ASSETS, router as playground_router
 from app.schemas import Ticket, TicketCreate, TicketUpdate
 
 app = FastAPI()
+app.include_router(playground_router)
+app.mount("/playground/assets", StaticFiles(directory=ASSETS), name="playground_assets")
 DatabaseSession = Annotated[Session, Depends(get_session)]
 TicketId = Annotated[int, Path(gt=0)]
 
