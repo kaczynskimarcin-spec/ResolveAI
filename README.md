@@ -241,6 +241,21 @@ Wpisz `OPENAI_API_KEY` i `OPENAI_MODEL` wyłącznie w lokalnym `.env`.
 W `.env.example` oba pola pozostają puste. Ustaw model obsługujący Responses API;
 serwis nie wybiera ani nie zmienia modelu automatycznie. Zmienne środowiskowe mają
 pierwszeństwo przed plikiem. Brak konfiguracji zwraca `OpenAIConfigurationError`.
+Aktualna integracja pozostaje osobnym serwisem: nie analizuje zgłoszeń,
+nie dodaje endpointów AI i nie zmienia odpowiedzi `/health`.
+
+Sprawdzenie rzeczywistego połączenia z konfiguracją z `.env`:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.check_openai
+```
+
+Polecenie wykonuje jedno małe zapytanie Responses API z limitem 256 tokenów,
+bez ponowień i bez danych zgłoszeń. Korzysta z modelu ustawionego w `.env`,
+więc jest rozliczane przez OpenAI. Sukces zwraca kod wyjścia `0` i komunikat
+`OpenAI Responses API connection: OK`; błąd konfiguracji, timeout lub błąd API
+zwraca kod `1` i bezpieczny opis. Narzędzie nie wypisuje klucza, promptu ani
+treści odpowiedzi modelu.
 
 ```python
 from app.services.openai_service import generate_text
@@ -272,7 +287,8 @@ try {
 
 Test rzeczywisty wykonuje jedno małe zapytanie „Reply with the single word OK.”,
 bez danych zgłoszeń, z limitem 256 tokenów i bez automatycznych ponowień.
-Jest rozliczany przez OpenAI według użytego modelu.
+Jest rozliczany przez OpenAI według użytego modelu. Jest alternatywą dla
+`scripts.check_openai` — każde osobne uruchomienie wysyła osobne zapytanie.
 
 ### Ochrona klucza przed commitem
 
@@ -287,6 +303,10 @@ Hook `pre-commit` uruchamia `scripts/check_secrets.py`, który sprawdza zawarto�
 indeksu Git. Blokuje także wymuszone dodanie `.env`, rozpoznane klucze OpenAI
 oraz aktualny lokalny klucz w dowolnym dodawanym pliku. Nie wypisuje wykrytego
 sekretu. `.env.example` może zawierać tylko nazwy zmiennych i bezpieczne przykłady.
+Jeżeli skaner nie potrafi odczytać przypisania `OPENAI_API_KEY` w lokalnym `.env`
+(np. przez niedomknięty cudzysłów), również blokuje commit. Sprawdza klucz zarówno
+z pliku, jak i ze środowiska procesu. Testy ochrony używają wyłącznie sztucznych
+wartości w tymczasowych repozytoriach, bez prawdziwych sekretów.
 Nie umieszczaj klucza w kodzie, README, testach ani w argumentach poleceń.
 
 ## Pliki
@@ -303,6 +323,8 @@ Nie umieszczaj klucza w kodzie, README, testach ani w argumentach poleceń.
 - `app/services/openai_service.py`: niezależny klient Responses API i bezpieczne błędy.
 - `tests/test_openai_service.py`: testy serwisu z mockami, bez dostępu do API.
 - `tests/test_openai_service_live.py`: ręcznie włączany test jednego rzeczywistego zapytania.
+- `scripts/check_openai.py`: jedno rzeczywiste sprawdzenie połączenia z bezpiecznym wynikiem.
+- `tests/test_check_openai.py`: testy polecenia diagnostycznego z mockami.
 - `scripts/check_secrets.py`, `.githooks/`: kontrola sekretów przed lokalnym commitem.
 - `requirements.txt`: wersje bibliotek potrzebnych do uruchomienia aplikacji.
 - `docker-compose.yml`: lokalne usługi PostgreSQL i n8n z trwałymi wolumenami.

@@ -64,6 +64,23 @@ class SecretGuardTests(unittest.TestCase):
         self.stage(".env.example", "OPENAI_API_KEY=\nOPENAI_MODEL=\n")
         self.assertEqual(self.check().returncode, 0)
 
+    def test_invalid_key_assignment_blocks_commit_without_echoing_it(self):
+        secret = "custom-" + "credential" * 4
+        (self.root / ".env").write_text(f'OPENAI_API_KEY="{secret}\n', encoding="utf-8")
+        self.stage("notes.txt", "Safe staged content")
+        result = self.check()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("validation could not be completed", result.stderr)
+        self.assertNotIn(secret, result.stdout + result.stderr)
+
+    def test_key_from_environment_is_blocked_without_echoing_it(self):
+        secret = "environment-" + "credential" * 4
+        self.environment["OPENAI_API_KEY"] = secret
+        self.stage("notes.txt", secret)
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn(secret, result.stdout + result.stderr)
+
     def test_scans_index_instead_of_working_tree(self):
         self.stage("notes.txt", "Safe staged content")
         secret = "sk-" + "y" * 40

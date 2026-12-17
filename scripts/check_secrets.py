@@ -25,7 +25,7 @@ def local_keys(root: Path) -> set[bytes]:
                 try:
                     parts = shlex.split(match[1], comments=True)
                 except ValueError:
-                    continue
+                    raise ValueError("Invalid local API key assignment.") from None
                 if parts:
                     values.add(parts[0])
     return {value.encode("utf-8") for value in values if len(value) >= 8}
@@ -51,7 +51,7 @@ def main() -> int:
             if OPENAI_KEY.search(data) or any(key in data for key in keys):
                 print("Commit blocked: an API credential was detected in staged content.", file=sys.stderr)
                 return 1
-    except (OSError, UnicodeError, subprocess.CalledProcessError):
+    except (OSError, ValueError, subprocess.CalledProcessError):
         print("Commit blocked: secret validation could not be completed.", file=sys.stderr)
         return 2
     print("Secret guard: staged files passed.")
