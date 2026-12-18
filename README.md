@@ -37,6 +37,23 @@ Integracja n8n pozostaje na kolejny etap. Nie dodano nowych zależności.
 Szczegóły działania, granice automatyzacji, wzory KPI, koszty, API i ograniczenia:
 [dokumentacja Service Desk](docs/service-desk.md).
 
+## Środowisko demonstracyjne: 6 zespołów, 20 artykułów, 50 zgłoszeń
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.run_demo
+```
+
+Demo: **http://127.0.0.1:8001/desk**. Ten sam backend korzysta z osobnej bazy
+`resolveai_demo` w istniejącym PostgreSQL. Regularny backend na porcie 8000 i jego
+KPI pozostają oddzielone; nie zmieniaj `DATABASE_URL` w `.env`.
+Rekordy mają oznaczenia `[DEMO]`, a dashboard wyraźny baner fikcyjnych danych i KPI.
+Płatne wywołania są blokowane, także w Playgroundzie. Ponowne uruchomienie nie
+duplikuje danych i zachowuje edycje konsultanta. Nie dodano zależności ani migracji.
+
+Wzorcowa klasyfikacja do późniejszej ewaluacji jest w `demo/expected.json`, poza
+zgłoszeniami i RAG. Instrukcja, rozkład scenariuszy i mapowanie ID:
+[demo/README.md](demo/README.md).
+
 Polecenia uruchamiaj w PowerShell, w katalogu projektu.
 
 ## Przygotowanie
