@@ -50,7 +50,7 @@ Płatna praca wymaga jawnego włączenia `automation_enabled`, wyłączenia
 `automation_mock`, włączenia `live_enabled`, poprawnej konfiguracji modelu i klucza
 oraz wystarczających limitów dziennego i pojedynczego żądania. Routing wymaga
 oddzielnie `auto_route=true` i spełnienia warunków bezpieczeństwa. W tym etapie
-uruchomiono i przetestowano wyłącznie workflow demo; zwykła automatyzacja pozostaje wyłączona.
+przepływ analizy przetestowano wyłącznie w demo; zwykła automatyzacja pozostaje wyłączona.
 
 Po wyłączeniu automatyzacji backend nie odbiera zadań i nie rozpoczyna nowych analiz.
 Trwające wywołanie może już kosztować; jego wynik jest zapisany, ale nie nadpisze
@@ -98,3 +98,6 @@ Publikacja korzysta z [oficjalnego CLI n8n](https://docs.n8n.io/deploy/host-n8n/
 - Testy Chrome: dashboard (w tym korekty kategorii, wsparcie i niezapisany formularz)
   oraz dotychczasowy Playground; bez wywołań płatnego API.
 - Migracje i zgodność modelu Alembic sprawdzone w obu lokalnych bazach; kontenery zdrowe.
+- Lokalnie opublikowano oba workflow i skonfigurowano niezależne poświadczenia.
+  Zwykły backend ma wyłączone `automation_enabled` i `live_enabled`; harmonogram
+  nie odbiera zadań do czasu jawnego włączenia automatyzacji w dashboardzie.
