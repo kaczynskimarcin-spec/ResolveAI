@@ -35,10 +35,12 @@ class GenerationResult:
     cached_input_tokens: int | None
     status: str
     incomplete_reason: str | None = None
+    service_tier: str | None = None
 
 
 def generate_response(
     prompt: str, *, instructions: str | None = None, max_output_tokens: int = 256,
+    response_schema: dict | None = None, expected_model: str | None = None,
 ) -> GenerationResult:
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("Prompt must be a non-empty string.")
@@ -52,10 +54,14 @@ def generate_response(
     model = (os.environ.get("OPENAI_MODEL", settings.get("OPENAI_MODEL")) or "").strip()
     if not api_key or not model:
         raise OpenAIConfigurationError("Set OPENAI_API_KEY and OPENAI_MODEL in .env or the environment.")
+    if expected_model is not None and model != expected_model:
+        raise OpenAIConfigurationError("OpenAI model changed; review the request budget.")
 
     parameters = dict(model=model, input=prompt, max_output_tokens=max_output_tokens, store=False)
     if instructions is not None:
         parameters.update(instructions=instructions, service_tier="default")
+    if response_schema is not None:
+        parameters["text"] = {"format": {"type": "json_schema", "name": "ticket_analysis", "strict": True, "schema": response_schema}}
     started = perf_counter()
     try:
         with OpenAI(
@@ -91,6 +97,7 @@ def generate_response(
         cached_input_tokens=getattr(details, "cached_tokens", None),
         status=response.status,
         incomplete_reason=getattr(getattr(response, "incomplete_details", None), "reason", None),
+        service_tier=getattr(response, "service_tier", None),
     )
 
 

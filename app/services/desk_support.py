@@ -1,0 +1,83 @@
+"""Local RAG, audit helpers and ticket versioning. No network calls."""
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+import re
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
+
+from app.desk_models import AuditEvent, DeskSettings, KnowledgeChunk, KnowledgeDocument, TicketWork
+from app.desk_schemas import SettingsInput
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def audit(session, action, ticket_id=None, *, actor="local-consultant", **details):
+    session.add(AuditEvent(action=action, ticket_id=ticket_id, actor=actor, details=details))
+
+
+def touch(ticket):
+    ticket.revision += 1
+    ticket.updated_at = now()
+    ticket.resolved_at = (ticket.resolved_at or now()) if ticket.status == "resolved" else None
+
+
+def digest(ticket):
+    return sha256(json.dumps([ticket.title, ticket.description, ticket.status, ticket.priority], ensure_ascii=False).encode()).hexdigest()
+
+
+def settings_record(session, *, lock=False):
+    session.execute(insert(DeskSettings).values(id=1, revision=1, values=SettingsInput().model_dump()).on_conflict_do_nothing())
+    query = select(DeskSettings).where(DeskSettings.id == 1)
+    return session.scalar(query.with_for_update() if lock else query)
+
+
+def work_record(session, ticket_id):
+    record = session.get(TicketWork, ticket_id)
+    if record is None:
+        record = TicketWork(ticket_id=ticket_id, category="other", escalated=False, escalation_reason="", handling_minutes=0)
+        session.add(record)
+    return record
+
+
+def redact(text):
+    # Defense in depth, not a DLP guarantee: users must not submit confidential secrets.
+    text = re.sub(r"\bsk-[A-Za-z0-9_-]{16,}\b", "[REDACTED_KEY]", text)
+    text = re.sub(r"(?i)\b(password|passwd|hasło|haslo|api[_ -]?key|token|secret)\s*[:=]\s*\S+", r"\1=[REDACTED]", text)
+    return re.sub(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b", "[REDACTED_EMAIL]", text)
+
+
+def index_document(session, document):
+    session.flush()
+    session.execute(delete(KnowledgeChunk).where(KnowledgeChunk.document_id == document.id))
+    if document.active:
+        for offset in range(0, len(document.content), 1200):
+            session.add(KnowledgeChunk(document_id=document.id, title=document.title,
+                                       content=document.content[offset:offset + 1500], version=document.version))
+
+
+def retrieve(session, text):
+    stop = {"nie", "jest", "się", "sie", "oraz", "dla", "the", "and", "with", "mam", "jak", "proszę", "proszę", "zgłoszenie"}
+    terms = list(dict.fromkeys(word.lower() for word in re.findall(r"[^\W\d_]{3,}", redact(text))))
+    terms = [term for term in terms if term not in stop][:24]
+    if not terms:
+        return []
+    query = func.to_tsquery("simple", " | ".join(terms))
+    rows = session.scalars(select(KnowledgeChunk).join(KnowledgeDocument)
+                           .where(KnowledgeDocument.active.is_(True), KnowledgeChunk.search_vector.op("@@")(query))
+                           .order_by(func.ts_rank_cd(KnowledgeChunk.search_vector, query).desc(), KnowledgeChunk.id)
+                           .limit(3)).all()
+    return [dict(chunk_id=row.id, document_id=row.document_id, title=redact(row.title), version=row.version,
+                 excerpt=redact(row.content)) for row in rows]
+
+
+def sources_current(session, sources):
+    for source in sources:
+        document = session.scalar(select(KnowledgeDocument).where(KnowledgeDocument.id == source["document_id"])
+                                  .with_for_update(read=True).execution_options(populate_existing=True))
+        if document is None or not document.active or document.version != source["version"]:
+            return False
+    return True

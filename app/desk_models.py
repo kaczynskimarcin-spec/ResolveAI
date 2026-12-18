@@ -1,0 +1,86 @@
+"""Service Desk data, kept separate from the public ticket representation."""
+from datetime import datetime
+
+from sqlalchemy import Boolean, CheckConstraint, Computed, DateTime, Float, ForeignKey, Identity, Index, Integer, String, Text, func
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models import Base
+
+
+class Team(Base):
+    __tablename__ = "desk_teams"
+    id: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class DeskSettings(Base):
+    __tablename__ = "desk_settings"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_desk_settings_singleton"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    values: Mapped[dict] = mapped_column(JSONB)
+
+
+class TicketWork(Base):
+    __tablename__ = "desk_ticket_work"
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"), primary_key=True)
+    team_id: Mapped[int | None] = mapped_column(ForeignKey("desk_teams.id"))
+    category: Mapped[str] = mapped_column(String(30), default="other")
+    escalated: Mapped[bool] = mapped_column(Boolean, default=False)
+    escalation_reason: Mapped[str] = mapped_column(Text, default="")
+    handling_minutes: Mapped[float] = mapped_column(Float, default=0)
+    __table_args__ = (CheckConstraint("handling_minutes >= 0", name="ck_desk_handling_nonnegative"),)
+
+
+class KnowledgeDocument(Base):
+    __tablename__ = "desk_knowledge"
+    id: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    content: Mapped[str] = mapped_column(Text)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class KnowledgeChunk(Base):
+    __tablename__ = "desk_knowledge_chunks"
+    id: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("desk_knowledge.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    content: Mapped[str] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(Integer)
+    search_vector: Mapped[object] = mapped_column(TSVECTOR, Computed("to_tsvector('simple'::regconfig, title || ' ' || content)", persisted=True))
+    __table_args__ = (Index("ix_desk_knowledge_search", "search_vector", postgresql_using="gin"),)
+
+
+class Analysis(Base):
+    __tablename__ = "desk_analyses"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id", ondelete="SET NULL"), index=True)
+    ticket_revision: Mapped[int] = mapped_column(Integer)
+    ticket_hash: Mapped[str] = mapped_column(String(64))
+    mock: Mapped[bool] = mapped_column(Boolean)
+    status: Mapped[str] = mapped_column(String(20), default="running")
+    review: Mapped[str] = mapped_column(String(20), default="pending")
+    config_revision: Mapped[int] = mapped_column(Integer)
+    prompt_snapshot: Mapped[str] = mapped_column(Text)
+    sources: Mapped[list] = mapped_column(JSONB, default=list)
+    result: Mapped[dict | None] = mapped_column(JSONB)
+    metrics: Mapped[dict] = mapped_column(JSONB, default=dict)
+    reserved_usd: Mapped[float] = mapped_column(Float, default=0)
+    cost_usd: Mapped[float | None] = mapped_column(Float)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class AuditEvent(Base):
+    __tablename__ = "desk_audit"
+    id: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id", ondelete="SET NULL"), index=True)
+    action: Mapped[str] = mapped_column(String(60))
+    actor: Mapped[str] = mapped_column(String(40), default="local-consultant")
+    details: Mapped[dict] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

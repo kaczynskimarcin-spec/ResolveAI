@@ -1,0 +1,299 @@
+.sidebar{
+  background:#152238;
+  color:#c0cadd;
+  width:236px;
+  position:fixed;
+  inset:0 auto 0 0;
+  display:flex;
+  flex-direction:column;
+  padding:30px 18px;
+  z-index:2
+}
+.brand{
+  display:flex;
+  align-items:center;
+  gap:11px;
+  padding:0 8px;
+  color:#fff;
+  font-size:23px;
+  font-weight:650;
+  letter-spacing:-.7px
+}
+.brand-mark{
+  background:#5b7df8;
+  border-radius:10px;
+  padding:7px 12px;
+  font-size:22px
+}
+.brand-ai{
+  color:#8aa3ff
+}
+.brand small{
+  display:block;
+  font-size:8px;
+  color:#8696b2;
+  letter-spacing:1.8px;
+  margin-top:5px
+}
+.nav-label{
+  font-size:9px;
+  letter-spacing:1.6px;
+  color:#6d7f9c;
+  margin:46px 14px 16px
+}
+.nav{
+  display:flex;
+  align-items:center;
+  gap:13px;
+  color:#9dafc8;
+  background:transparent;
+  width:100%;
+  text-align:left;
+  margin-bottom:7px;
+  font-size:18px;
+  font-weight:400;
+  padding:13px 15px
+}
+.nav span{
+  font-size:12px
+}
+.nav.active{
+  background:#263853;
+  color:#fff
+}
+.nav.active:before{
+  content:"";
+  width:3px;
+  height:17px;
+  background:#7595ff;
+  position:absolute;
+  left:18px;
+  border-radius:2px
+}
+.sidebar-bottom{
+  margin-top:auto;
+  display:flex;
+  flex-direction:column;
+  gap:16px;
+  padding:28px 12px 0;
+  font-size:11px
+}
+.sidebar-bottom small{
+  color:#7b8ca7;
+  font-size:10px;
+  line-height:1.7
+}
+.local-dot{
+  color:#a7bbd9;
+  border-top:1px solid #2a3851;
+  padding-top:22px
+}
+.local-dot:before{
+  content:"●";
+  color:#64c4a4;
+  margin-right:8px
+}
+main{
+  margin-left:236px;
+  width:calc(100% - 236px)
+}
+.topbar{
+  height:70px;
+  background:#fff;
+  border-bottom:1px solid #e5e9f0;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:0 38px;
+  color:#8490a4;
+  font-size:10px;
+  letter-spacing:.5px
+}
+.topbar strong{
+  font-weight:500;
+  color:#3e4c63
+}
+.slash{
+  margin:0 16px;
+  color:#c2c9d6
+}
+.content{
+  max-width:1550px;
+  margin:auto;
+  padding:36px 38px 60px
+}
+@media(min-width:1600px){
+  .content{
+    padding-top:45px
+  }
+}
+@media(max-width:1150px){
+  .metrics{
+    grid-template-columns:repeat(2,minmax(0,1fr))
+  }
+  .overview-grid{
+    grid-template-columns:1fr
+  }
+  .sidebar{
+    width:205px;
+    padding-inline:12px
+  }
+  main{
+    margin-left:205px;
+    width:calc(100% - 205px)
+  }
+  .content{
+    padding:26px 24px
+  }
+  .topbar{
+    padding:0 24px
+  }
+  .nav{
+    gap:9px;
+    padding-inline:12px
+  }
+  .nav.active:before{
+    left:12px
+  }
+}
+@media(max-width:760px){
+  body{
+    display:block
+  }
+  .sidebar{
+    position:static;
+    width:100%;
+    padding:18px 16px
+  }
+  .brand{
+    font-size:20px
+  }
+  .brand-mark{
+    font-size:17px
+  }
+  .nav-label,.sidebar-bottom{
+    display:none
+  }
+  .sidebar nav{
+    display:flex;
+    overflow-x:auto;
+    gap:4px;
+    margin-top:18px
+  }
+  .nav{
+    width:auto;
+    white-space:nowrap;
+    margin:0;
+    padding:10px 12px;
+    gap:7px;
+    font-size:14px
+  }
+  .nav span{
+    font-size:11px
+  }
+  .nav.active:before{
+    display:none
+  }
+  main{
+    margin-left:0;
+    width:100%
+  }
+  .topbar{
+    height:52px;
+    padding:0 18px
+  }
+  .topbar>.pill{
+    display:none
+  }
+  .content{
+    padding:24px 16px
+  }
+  .page-heading{
+    flex-direction:column;
+    align-items:start;
+    gap:12px
+  }
+  .page-heading h1 br{
+    display:none
+  }
+  .metrics{
+    gap:10px
+  }
+  .metric{
+    padding:16px
+  }
+  .metric-value{
+    font-size:23px
+  }
+  .metric-note{
+    font-size:10px
+  }
+  .card{
+    padding:20px
+  }
+  .table-card{
+    padding:0
+  }
+  .form-grid{
+    grid-template-columns:1fr
+  }
+  .filters{
+    gap:12px
+  }
+  .filters label{
+    min-width:130px
+  }
+  .overview-grid{
+    gap:0
+  }
+  dialog{
+    padding:20px
+  }
+  .card-heading{
+    flex-wrap:wrap
+  }
+  .inline-form{
+    flex-direction:column;
+    align-items:stretch;
+    gap:0
+  }
+  .inline-form label{
+    width:100%
+  }
+  .team-row{
+    flex-direction:column;
+    align-items:stretch
+  }
+  .pagination{
+    padding:12px 10px;
+    gap:6px
+  }
+  .pagination button{
+    font-size:10px;
+    padding:7px
+  }
+  th,td{
+    padding:14px 12px
+  }
+  .slash{
+    margin:0 8px
+  }
+}
+@media(prefers-reduced-motion:no-preference){
+  button{
+    transition:background .15s,opacity .15s
+  }
+  dialog[open]{
+    animation:appear .15s ease-out
+  }
+  @keyframes appear{
+    from{
+      opacity:0;
+      transform:translateY(6px)
+    }
+    to{
+      opacity:1;
+      transform:translateY(0)
+    }
+  }
+}

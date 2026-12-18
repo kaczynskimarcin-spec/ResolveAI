@@ -47,6 +47,17 @@ class OpenAIServiceTests(unittest.TestCase):
         self.assertEqual(self.client.responses.create.call_args.kwargs["model"], "environment-model")
         self.assertEqual(self.client.responses.create.call_args.kwargs["max_output_tokens"], 32)
 
+    def test_strict_schema_is_sent_and_model_change_blocks_before_network(self):
+        schema = {"type": "object", "properties": {}, "required": [], "additionalProperties": False}
+        generate_response("Ticket", instructions="Rules", response_schema=schema, expected_model="test-model")
+        self.assertEqual(self.client.responses.create.call_args.kwargs["text"], {
+            "format": {"type": "json_schema", "name": "ticket_analysis", "strict": True, "schema": schema},
+        })
+        self.sdk.reset_mock()
+        with self.assertRaises(OpenAIConfigurationError):
+            generate_response("Ticket", expected_model="changed-model")
+        self.sdk.assert_not_called()
+
     def test_detailed_response_preserves_usage_and_system_instructions(self):
         self.client.responses.create.return_value = SimpleNamespace(
             status="completed", output_text="Detailed answer", model="test-model-2026-12-17",

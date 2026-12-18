@@ -3,6 +3,7 @@ from sqlalchemy import create_engine, pool
 
 from app.config import get_database_url
 from app.models import Base
+from app import desk_models  # Register Service Desk metadata for migration checks.
 
 target_metadata = Base.metadata
 

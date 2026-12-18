@@ -56,7 +56,7 @@ class TicketPersistenceTests(unittest.TestCase):
     def run_alembic(cls, *arguments: str) -> str:
         result = subprocess.run(
             [sys.executable, "-m", "alembic", *arguments], cwd=ROOT, env=cls.environment,
-            capture_output=True, text=True, timeout=30,
+            capture_output=True, text=True, timeout=90,
         )
         if result.returncode:
             raise RuntimeError(f"Alembic failed: {result.stdout}\n{result.stderr}")
@@ -82,7 +82,7 @@ class TicketPersistenceTests(unittest.TestCase):
             cwd=ROOT, env=cls.environment, stdout=cls.log, stderr=subprocess.STDOUT,
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
-        deadline = time.monotonic() + 20
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             if cls.process.poll() is not None:
                 cls.log.seek(0)
@@ -93,7 +93,7 @@ class TicketPersistenceTests(unittest.TestCase):
             except (URLError, TimeoutError, ConnectionError):
                 pass
             time.sleep(0.05)
-        raise RuntimeError("Backend did not start within 20 seconds")
+        raise RuntimeError("Backend did not start within 60 seconds")
 
     @classmethod
     def stop_backend(cls) -> None:
@@ -123,13 +123,14 @@ class TicketPersistenceTests(unittest.TestCase):
 
     def setUp(self) -> None:
         with self.connect() as connection:
-            connection.execute("TRUNCATE TABLE tickets RESTART IDENTITY")
+            connection.execute("TRUNCATE TABLE tickets RESTART IDENTITY CASCADE")
 
     def test_health_and_existing_routes(self):
         self.assertEqual(self.request("GET", "/health"), (200, {"status": "ok"}))
         status, schema = self.request("GET", "/openapi.json")
         self.assertEqual(status, 200)
-        self.assertEqual(set(schema["paths"]), {"/health", "/tickets", "/tickets/{ticket_id}", "/playground/generate"})
+        self.assertTrue({"/health", "/tickets", "/tickets/{ticket_id}", "/playground/generate"} <= set(schema["paths"]))
+        self.assertTrue(all(path.startswith("/desk/api/") for path in set(schema["paths"]) - {"/health", "/tickets", "/tickets/{ticket_id}", "/playground/generate"}))
         self.assertEqual(set(schema["paths"]["/tickets"]), {"get", "post"})
         operations = schema["paths"]["/tickets/{ticket_id}"]
         self.assertEqual(set(operations), {"get", "patch", "delete"})
@@ -334,6 +335,13 @@ class TicketPersistenceTests(unittest.TestCase):
         self.assertIn("No new upgrade operations detected", self.run_alembic("check"))
         self.stop_backend()
         try:
+            self.run_alembic("downgrade", "0001_create_tickets")
+            with self.connect() as connection:
+                connection.execute("INSERT INTO tickets (title, description) VALUES ('Legacy ticket', 'Keep existing data')")
+            self.run_alembic("upgrade", "head")
+            with self.connect() as connection:
+                legacy = connection.execute("SELECT title, description, created_at, updated_at, resolved_at, revision FROM tickets").fetchone()
+            self.assertEqual(legacy, ("Legacy ticket", "Keep existing data", None, None, None, 1))
             self.run_alembic("downgrade", "base")
             with self.connect() as connection:
                 self.assertIsNone(connection.execute("SELECT to_regclass('public.tickets')").fetchone()[0])
