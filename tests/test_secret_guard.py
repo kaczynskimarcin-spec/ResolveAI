@@ -64,6 +64,16 @@ class SecretGuardTests(unittest.TestCase):
         self.stage(".env.example", "OPENAI_API_KEY=\nOPENAI_MODEL=\n")
         self.assertEqual(self.check().returncode, 0)
 
+    def test_automation_credentials_are_blocked_without_echoing_them(self):
+        for name in ("AUTOMATION_TOKEN", "DEMO_AUTOMATION_TOKEN"):
+            with self.subTest(name=name):
+                secret = "fake-" + name.lower() + "-" + "credential" * 4
+                (self.root / ".env").write_text(f'{name}="{secret}"\n', encoding="utf-8")
+                self.stage("workflow.json", secret)
+                result = self.check()
+                self.assertEqual(result.returncode, 1)
+                self.assertNotIn(secret, result.stdout + result.stderr)
+
     def test_invalid_key_assignment_blocks_commit_without_echoing_it(self):
         secret = "custom-" + "credential" * 4
         (self.root / ".env").write_text(f'OPENAI_API_KEY="{secret}\n', encoding="utf-8")

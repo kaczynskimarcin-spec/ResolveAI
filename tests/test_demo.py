@@ -162,7 +162,7 @@ class DemoIntegrationTests(unittest.TestCase):
             self.assertEqual(self.request("POST", path, dict(request_id=str(uuid4()), expected_revision=ticket["revision"], mock=False))[0], 403)
         self.assertEqual(self.request("POST", "/playground/generate", dict(ticket="DEMO", mock=False))[0], 403)
         _, settings = self.request("GET", "/desk/api/settings")
-        for change in (dict(live_enabled=True), dict(daily_budget_usd=1), dict(request_cap_usd=.01), dict(auto_route=True)):
+        for change in (dict(live_enabled=True), dict(daily_budget_usd=1), dict(request_cap_usd=.01), dict(automation_mock=False)):
             self.assertEqual(self.request("PUT", "/desk/api/settings", dict(settings, **change))[0], 403)
         self.assertEqual(self.request("PUT", "/desk/api/settings", settings)[0], 200)
         self.assertEqual(self.request("POST", "/playground/generate", dict(ticket="DEMO", mock=True))[1]["estimated_cost_usd"], 0)

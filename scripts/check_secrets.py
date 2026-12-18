@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 OPENAI_KEY = re.compile(rb"\bsk-[A-Za-z0-9_-]{20,}\b")
+SECRET_NAMES = ("OPENAI_API_KEY", "AUTOMATION_TOKEN", "DEMO_AUTOMATION_TOKEN")
 
 
 def is_env_file(name: str) -> bool:
@@ -16,11 +17,11 @@ def is_env_file(name: str) -> bool:
 
 
 def local_keys(root: Path) -> set[bytes]:
-    values = {os.getenv("OPENAI_API_KEY", "").strip()}
+    values = {os.getenv(name, "").strip() for name in SECRET_NAMES}
     path = root / ".env"
     if path.exists():
         for line in path.read_text(encoding="utf-8-sig").splitlines():
-            match = re.match(r"\s*(?:export\s+)?OPENAI_API_KEY\s*=\s*(.*)", line)
+            match = re.match(r"\s*(?:export\s+)?(?:" + "|".join(SECRET_NAMES) + r")\s*=\s*(.*)", line)
             if match:
                 try:
                     parts = shlex.split(match[1], comments=True)

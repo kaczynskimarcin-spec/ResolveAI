@@ -9,12 +9,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_session
-from app.desk_models import Analysis, AuditEvent, DeskSettings, KnowledgeDocument, Team, TicketWork
+from app.desk_models import Analysis, AuditEvent, AutomationJob, DeskSettings, KnowledgeDocument, Team, TicketWork
 from app.desk_schemas import AIRecommendation, AnalysisRequest, DocumentInput, DocumentUpdate, ReviewRequest, SettingsInput, SettingsUpdate, TeamInput, WorkUpdate
 from app.models import TicketRecord
 from app.schemas import Ticket
 from app.services.desk_analysis import analysis_view, apply_recommendation, run_analysis, ticket_for_update
 from app.services.desk_support import audit, digest, index_document, now, retrieve, settings_record, sources_current, touch, work_record
+from app.services.automation import FINAL, job_view
 
 ASSETS = Path(__file__).resolve().parent / "static" / "desk"
 router = APIRouter(prefix="/desk", tags=["service-desk"])
@@ -30,6 +31,8 @@ def view_ticket(ticket, work=None):
     return dict(**Ticket.model_validate(ticket).model_dump(), revision=ticket.revision,
                 created_at=ticket.created_at, updated_at=ticket.updated_at, resolved_at=ticket.resolved_at,
                 team_id=work.team_id if work else None, category=work.category if work else "other",
+                primary_team_id=work.team_id if work else None, categories=work.categories if work else ["other"],
+                supporting_team_ids=work.supporting_team_ids if work else [],
                 escalated=work.escalated if work else False, escalation_reason=work.escalation_reason if work else "",
                 handling_minutes=work.handling_minutes if work else 0)
 
@@ -38,7 +41,7 @@ def view_ticket(ticket, work=None):
 def get_settings(session: DB):
     row = settings_record(session)
     session.commit()
-    return dict(revision=row.revision, **row.values)
+    return dict(revision=row.revision, **SettingsInput.model_validate(row.values).model_dump())
 
 
 @router.put("/api/settings")
@@ -172,7 +175,9 @@ def ticket_queue(session: DB, q: str = Query(default="", max_length=100), status
     ids = [row[0].id for row in rows]
     recent = session.scalars(select(Analysis).where(Analysis.ticket_id.in_(ids)).distinct(Analysis.ticket_id).order_by(Analysis.ticket_id, Analysis.created_at.desc())).all() if ids else []
     lookup = {row.ticket_id: dict(status=row.status, review=row.review, mock=row.mock) for row in recent}
-    return dict(total=count, items=[dict(**view_ticket(ticket, work), analysis=lookup.get(ticket.id)) for ticket, work in rows])
+    jobs = session.scalars(select(AutomationJob).where(AutomationJob.ticket_id.in_(ids)).distinct(AutomationJob.ticket_id).order_by(AutomationJob.ticket_id, AutomationJob.created_at.desc())).all() if ids else []
+    job_lookup = {row.ticket_id: job_view(row) for row in jobs}
+    return dict(total=count, items=[dict(**view_ticket(ticket, work), analysis=lookup.get(ticket.id), automation=job_lookup.get(ticket.id)) for ticket, work in rows])
 
 
 @router.get("/api/tickets/{ticket_id}")
@@ -182,15 +187,16 @@ def ticket_detail(ticket_id: int, session: DB):
         raise HTTPException(404, "Ticket not found")
     analyses = session.scalars(select(Analysis).where(Analysis.ticket_id == ticket_id).order_by(Analysis.created_at.desc()).limit(30))
     events = session.scalars(select(AuditEvent).where(AuditEvent.ticket_id == ticket_id).order_by(AuditEvent.id.desc()).limit(50))
-    return dict(ticket=view_ticket(row, session.get(TicketWork, ticket_id)), analyses=[analysis_view(item) for item in analyses],
+    jobs = session.scalars(select(AutomationJob).where(AutomationJob.ticket_id == ticket_id).order_by(AutomationJob.created_at.desc()).limit(10))
+    return dict(ticket=view_ticket(row, session.get(TicketWork, ticket_id)), analyses=[analysis_view(item) for item in analyses], automation=[job_view(item) for item in jobs],
                 audit=[dict(id=item.id, action=item.action, actor=item.actor, details=item.details, created_at=item.created_at) for item in events])
 
 
 @router.patch("/api/tickets/{ticket_id}/work")
 def manual_work(ticket_id: int, payload: WorkUpdate, session: DB):
     row = ticket_for_update(session, ticket_id, payload.expected_revision)
-    if payload.team_id is not None:
-        team = session.get(Team, payload.team_id)
+    for team_id in ([payload.team_id] if payload.team_id is not None else []) + payload.supporting_team_ids:
+        team = session.get(Team, team_id)
         if team is None or not team.active:
             raise HTTPException(422, "Wybierz aktywny zespół.")
     if payload.escalated and not payload.escalation_reason.strip():
@@ -198,6 +204,8 @@ def manual_work(ticket_id: int, payload: WorkUpdate, session: DB):
     work = work_record(session, ticket_id)
     work.team_id = payload.team_id
     work.category = payload.category
+    work.categories = payload.categories
+    work.supporting_team_ids = payload.supporting_team_ids
     work.escalated = payload.escalated
     work.escalation_reason = payload.escalation_reason if payload.escalated else ""
     work.handling_minutes += payload.add_handling_minutes
@@ -205,6 +213,7 @@ def manual_work(ticket_id: int, payload: WorkUpdate, session: DB):
     touch(row)
     audit(session, "ticket.manual_update", ticket_id, note=payload.note, team_id=work.team_id,
           category=work.category, status=row.status, priority=row.priority, escalated=work.escalated,
+          categories=work.categories, primary_team_id=work.team_id, supporting_team_ids=work.supporting_team_ids,
           added_minutes=payload.add_handling_minutes)
     session.commit()
     return view_ticket(row, work)
@@ -212,6 +221,15 @@ def manual_work(ticket_id: int, payload: WorkUpdate, session: DB):
 
 @router.post("/api/tickets/{ticket_id}/analyses")
 def analyze_ticket(ticket_id: int, payload: AnalysisRequest, session: DB):
+    job = session.scalar(select(AutomationJob).where(AutomationJob.ticket_id == ticket_id,
+        AutomationJob.ticket_revision == payload.expected_revision, AutomationJob.status.not_in(FINAL)).limit(1))
+    if job:
+        config = settings_record(session)
+        if SettingsInput.model_validate(config.values).automation_enabled or job.status != "pending":
+            raise HTTPException(409, "Analizę obsługuje kolejka n8n. Nie uruchomiono drugiego wywołania.")
+        job.status = "cancelled"; job.error = "Wybrano analizę ręczną po wyłączeniu automatyzacji."
+        audit(session, "automation.cancelled", ticket_id, job_id=job.id)
+        session.commit()
     return analysis_view(run_analysis(session, ticket_id, payload))
 
 
@@ -278,4 +296,6 @@ def overview(session: DB):
         estimated_saved_minutes=savings_minutes, estimated_gross_savings_usd=gross,
         estimated_net_savings_usd=gross - reserved_cost if gross is not None else None,
         category_counts=dict(categories), live_enabled=settings.live_enabled, auto_route=settings.auto_route,
+        automation_enabled=settings.automation_enabled, automation_mock=settings.automation_mock,
+        automation_pending=session.scalar(select(func.count()).select_from(AutomationJob).where(AutomationJob.status.not_in(FINAL))),
         notes="Automatyzacja = zgłoszenia z automatycznym triage / zgłoszenia analizowane w OpenAI. Mock wykluczony. Oszczędności są scenariuszem na podstawie ręcznie ewidencjonowanych minut i konfigurowalnej bazy odniesienia; nie dowodzą wpływu AI. Koszty nieznane są rezerwowane zachowawczo; zakres kosztów obejmuje analizy Service Desk, bez Playgroundu i innych klientów API.")

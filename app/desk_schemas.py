@@ -1,7 +1,7 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
 
 Category = Literal["access", "network", "hardware", "software", "security", "other"]
 Priority = Literal["low", "medium", "high"]
@@ -15,6 +15,8 @@ class SettingsInput(StrictModel):
     system_prompt: str = Field(default="Analizuj zgłoszenia IT po polsku. Zwróć klasyfikację, priorytet, uzasadnienie i propozycję odpowiedzi opartą na dostarczonych źródłach. Jeśli wiedza jest niewystarczająca, skieruj do konsultanta.", min_length=1, max_length=8000)
     live_enabled: StrictBool = False
     auto_route: StrictBool = False
+    automation_enabled: StrictBool = False
+    automation_mock: StrictBool = True
     confidence_threshold: float = Field(default=0.9, ge=0.8, le=1)
     max_output_tokens: StrictInt = Field(default=1200, ge=256, le=4096)
     daily_budget_usd: float = Field(default=1, ge=0, le=100)
@@ -56,10 +58,40 @@ class AnalysisRequest(StrictModel):
     mock: StrictBool = True
 
 
-class AIRecommendation(StrictModel):
-    category: Category
+class RoutingFields(StrictModel):
+    # Legacy aliases remain accepted. The first category is the primary one.
+    category: Category | None = None
+    categories: list[Category] = Field(default_factory=list, max_length=6)
+    team_id: StrictInt | None = None
+    primary_team_id: StrictInt | None = None
+    supporting_team_ids: list[StrictInt] = Field(default_factory=list, max_length=5)
+
+    @model_validator(mode="after")
+    def consistent_routing(self):
+        if not self.categories:
+            if self.category is None:
+                raise ValueError("Provide at least one category")
+            self.categories = [self.category]
+        if len(set(self.categories)) != len(self.categories):
+            raise ValueError("Categories must be unique")
+        if self.category is not None and self.category != self.categories[0]:
+            raise ValueError("Legacy category must equal the first category")
+        self.category = self.categories[0]
+        if self.team_id is not None and self.primary_team_id is not None and self.team_id != self.primary_team_id:
+            raise ValueError("Conflicting primary teams")
+        self.primary_team_id = self.primary_team_id if self.primary_team_id is not None else self.team_id
+        self.team_id = self.primary_team_id
+        if len(set(self.supporting_team_ids)) != len(self.supporting_team_ids) or self.primary_team_id in self.supporting_team_ids:
+            raise ValueError("Supporting teams must be unique and exclude the primary team")
+        if self.supporting_team_ids and self.primary_team_id is None:
+            raise ValueError("Supporting teams require a primary team")
+        if any(value <= 0 for value in self.supporting_team_ids) or (self.primary_team_id is not None and self.primary_team_id <= 0):
+            raise ValueError("Team IDs must be positive")
+        return self
+
+
+class AIRecommendation(RoutingFields):
     priority: Priority
-    team_id: int | None
     summary: str = Field(min_length=1, max_length=2000)
     proposed_response: str = Field(max_length=6000)
     confidence: float = Field(ge=0, le=1)
@@ -74,10 +106,8 @@ class ReviewRequest(StrictModel):
     note: str = Field(min_length=1, max_length=2000)
 
 
-class WorkUpdate(StrictModel):
+class WorkUpdate(RoutingFields):
     expected_revision: StrictInt = Field(ge=1)
-    category: Category
-    team_id: StrictInt | None
     priority: Priority
     status: Literal["new", "in_progress", "resolved"]
     escalated: StrictBool

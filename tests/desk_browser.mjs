@@ -45,6 +45,9 @@ try {
   await click("document.querySelector('[data-view=settings]')"); await ready();
   await evaluate("var f = document.getElementById('team-form'); f.elements.name.value = 'Zespół sieci'; f.elements.description.value = 'VPN i sieć'; f.requestSubmit()"); await ready();
   assert.match(await evaluate("document.getElementById('team-list').textContent"), /Zapisz zespół/);
+  await evaluate("var f = document.getElementById('team-form'); f.elements.name.value = 'Digital Workplace'; f.requestSubmit()"); await ready();
+  assert.equal(await evaluate("document.querySelector('#settings-form [name=automation_mock]').checked"), true);
+  assert.equal(await evaluate("document.querySelector('#settings-form [name=automation_enabled]').checked"), false);
   await evaluate("var f = document.getElementById('settings-form'); f.elements.baseline_minutes.value = '20'; f.elements.hourly_cost_usd.value = '30'; f.requestSubmit()"); await ready();
   await click("document.querySelector('[data-view=knowledge]')"); await ready();
   await click("document.getElementById('new-document')"); await ready();
@@ -65,8 +68,14 @@ try {
   assert.match(await evaluate("document.getElementById('detail-content').textContent"), /cytowane/);
   await evaluate("document.querySelector('.review-note textarea').value = 'Zweryfikowano symulację'; Array.from(document.querySelectorAll('.analysis-card button')).find(b => b.textContent.includes('Zastosuj symulowany')).click()"); await ready();
   assert.match(await evaluate("document.getElementById('detail-content').textContent"), /Przyjęta/);
+  await evaluate("var f = document.querySelector('#detail-content form'); f.elements.note.value = 'Niezapisana korekta'; f.elements.note.dispatchEvent(new Event('input', {bubbles:true}))");
+  await sleep(5500);
+  assert.equal(await evaluate("document.querySelector('#detail-content form').elements.note.value"), 'Niezapisana korekta', 'Background refresh must preserve pending edits');
+  await evaluate("var f = document.querySelector('#detail-content form'); f.elements.category.value = 'network'; Array.from(f.elements.categories.options).find(o => o.value === 'hardware').selected = true; f.elements.team_id.selectedIndex = 1; f.elements.supporting_team_ids.options[1].selected = true");
   await evaluate("var f = document.querySelector('#detail-content form'); f.elements.status.value = 'resolved'; f.elements.add_handling_minutes.value = '5'; f.elements.note.value = 'Testowe rozwiązanie ręczne'; f.requestSubmit()"); await ready();
   assert.match(await evaluate("document.getElementById('detail-content').textContent"), /ticket.manual_update/);
+  assert.deepEqual(await evaluate("Array.from(document.querySelector('#detail-content form').elements.categories.selectedOptions, o => o.value)"), ['hardware']);
+  assert.match(await evaluate("document.querySelector('#detail-content .mini-metrics').textContent"), /Wspierające: Digital Workplace/);
   const detailShot = await cdp("Page.captureScreenshot", { format: "png", captureBeyondViewport: true });
   await writeFile(path.join(os.tmpdir(), "resolveai-desk-ticket.png"), Buffer.from(detailShot.data, "base64"));
   await click("document.querySelector('[data-close=ticket-dialog]')"); await click("document.querySelector('[data-view=overview]')"); await ready();

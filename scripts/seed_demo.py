@@ -86,7 +86,8 @@ def ensure_database(source_url, target_url):
 
 def demo_environment(url):
     # Blank overrides dotenv, so the demo process cannot use the developer's API key.
-    return dict(os.environ, DATABASE_URL=url.render_as_string(hide_password=False), OPENAI_API_KEY="", OPENAI_MODEL="mock-only-demo")
+    return dict(os.environ, DATABASE_URL=url.render_as_string(hide_password=False), OPENAI_API_KEY="", OPENAI_MODEL="mock-only-demo",
+                AUTOMATION_TOKEN=os.environ.get("DEMO_AUTOMATION_TOKEN", ""))
 
 
 def populate(engine, catalog, fingerprint, *, anchor=None):
@@ -137,7 +138,7 @@ def populate(engine, catalog, fingerprint, *, anchor=None):
             escalated = status != "resolved" and index in {3, 10, 13, 15, 26, 30, 37, 39, 40, 41, 42, 43}
             category = "access" if index < 9 or index == 49 else "network" if index < 18 else "hardware" if index < 27 else "software" if index < 37 else "security" if index < 45 else "other"
             session.add(TicketWork(ticket_id=row.id, team_id=manifest["teams"][queue_teams[index]] if status != "new" else None,
-                category=category if status != "new" else "other", escalated=escalated,
+                category=category if status != "new" else "other", categories=[category if status != "new" else "other"], supporting_team_ids=[], escalated=escalated,
                 escalation_reason="[DEMO] Symulowana eskalacja do konsultanta; brak wykonanych działań." if escalated else "",
                 handling_minutes=float(6 + index % 16) if status == "resolved" else float(index % 7) if status == "in_progress" else 0))
             session.add(AuditEvent(ticket_id=row.id, action="demo.ticket_loaded", actor="demo-seeder",

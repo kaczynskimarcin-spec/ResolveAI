@@ -14,6 +14,7 @@ if not re.fullmatch(r"resolveai_demo(?:_[a-z0-9_]{1,40})?", url.database or "") 
     raise RuntimeError("Demo requires a separate local resolveai_demo database. Start with python -m scripts.run_demo.")
 os.environ["OPENAI_API_KEY"] = ""
 os.environ["OPENAI_MODEL"] = "mock-only-demo"
+os.environ["AUTOMATION_TOKEN"] = os.environ.get("DEMO_AUTOMATION_TOKEN", "")
 
 from app.main import app
 from app.database import engine
@@ -48,10 +49,10 @@ async def demo_guard(request, call_next):
             return JSONResponse({"detail": "Expected an object."}, status_code=422)
         unsafe = paid_path and payload.get("mock", True) is not True
         unsafe = unsafe or (settings_path and (payload.get("live_enabled", False) is not False
-            or payload.get("auto_route", False) is not False or payload.get("daily_budget_usd", 0) != 0
+            or payload.get("automation_mock", True) is not True or payload.get("daily_budget_usd", 0) != 0
             or payload.get("request_cap_usd", 0) != 0))
         if unsafe:
-            return JSONResponse({"detail": "DEMO: płatne AI i automatyczny triage są zablokowane. Użyj mock."}, status_code=403)
+            return JSONResponse({"detail": "DEMO: płatne AI jest zablokowane. Automatyzacja może używać wyłącznie mock."}, status_code=403)
     response = await call_next(request)
     if response.status_code == 200 and request.url.path.rstrip("/") == "/desk/api/overview":
         payload = json.loads(b"".join([part async for part in response.body_iterator]))

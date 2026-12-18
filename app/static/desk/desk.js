@@ -1,6 +1,6 @@
 "use strict";
 const $ = id => document.getElementById(id);
-const state = { teams: [], settings: null, document: null, ticket: null, ticketOffset: 0, analysisOffset: 0, knowledgeOffset: 0, busy: false, requests: new Map() };
+const state = { teams: [], settings: null, document: null, ticket: null, ticketOffset: 0, analysisOffset: 0, knowledgeOffset: 0, busy: false, detailDirty: false, createRequest: null, requests: new Map() };
 const labels = { new: "Nowe", in_progress: "W obsłudze", resolved: "Rozwiązane", low: "Niski", medium: "Średni", high: "Wysoki", access: "Dostęp i uprawnienia", network: "Sieć", hardware: "Sprzęt", software: "Oprogramowanie", security: "Bezpieczeństwo", other: "Inne", pending: "Do oceny", accepted: "Przyjęta", rejected: "Odrzucona", auto_applied: "Automatyczny triage", stale: "Nieaktualna", unavailable: "Brak wyniku", running: "W toku", failed: "Błąd", completed: "Gotowa" };
 const format = (value, digits = 1) => value == null ? "—" : Number(value).toLocaleString("pl-PL", { maximumFractionDigits: digits });
 const usd = value => value == null ? "Brak wyceny" : `${format(value, 6)} USD`;
@@ -17,6 +17,7 @@ function el(tag, attrs = {}, ...children) {
   return item;
 }
 const badge = (text, color = "neutral") => el("span", { class: `pill ${color}` }, labels[text] || text);
+const miniMetrics = (...values) => el("div", { class: "mini-metrics" }, values.map(value => el("span", {}, value)));
 const action = (text, callback, color = "secondary") => el("button", { type: "button", class: color, onclick: () => operate(callback) }, text);
 function notice(text, error = false) {
   $("notice").hidden = false; $("notice").className = error ? "notice error" : "notice"; $("notice").textContent = text;
@@ -27,8 +28,8 @@ function notice(text, error = false) {
     message.className = `dialog-notice notice${error ? " error" : ""}`; message.textContent = text;
   }
 }
-async function api(url, method = "GET", body) {
-  const response = await fetch(url, { method, headers: body == null ? {} : { "Content-Type": "application/json" }, body: body == null ? undefined : JSON.stringify(body) });
+async function api(url, method = "GET", body, headers = {}) {
+  const response = await fetch(url, { method, headers: { ...(body == null ? {} : { "Content-Type": "application/json" }), ...headers }, body: body == null ? undefined : JSON.stringify(body) });
   const data = response.status === 204 ? null : await response.json();
   if (!response.ok) throw new Error(typeof data?.detail === "string" ? data.detail : "Niepoprawne dane. Sprawdź formularz i odśwież widok.");
   return data;
@@ -38,7 +39,7 @@ async function operate(callback) {
   state.busy = true;
   document.querySelectorAll("button").forEach(button => { button.disabled = true; });
   try { await callback(); } catch (error) { notice(error instanceof TypeError ? "Brak połączenia. Nie ponowiono zapytania. Odśwież dane przed kolejną decyzją." : error.message, true); }
-  finally { state.busy = false; document.querySelectorAll("button").forEach(button => { button.disabled = false; }); }
+  finally { state.busy = false; document.querySelectorAll("button").forEach(button => { button.disabled = button.dataset.locked === "true"; }); }
 }
 function table(container, headers, rows, empty) {
   $(container).replaceChildren(rows.length ? el("div", { class: "table-scroll" }, el("table", {}, el("thead", {}, el("tr", {}, headers.map(text => el("th", { scope: "col" }, text)))), el("tbody", {}, rows.map(row => el("tr", {}, row.map(cell => el("td", {}, cell))))))) : el("div", { class: "empty" }, empty));
@@ -48,6 +49,9 @@ function selectField(name, title, values, value) {
   const select = el("select", { name }, values.map(([key, text]) => el("option", { value: key }, text)));
   select.value = value == null ? "" : String(value);
   return el("label", {}, title, select);
+}
+function multiField(name, title, values, selected) {
+  return el("label", {}, title, el("select", { name, multiple: true, size: 4 }, values.map(([key, text]) => el("option", { value: key, selected: selected.map(String).includes(String(key)) }, text))), el("small", { class: "hint" }, "Wybierz wiele: Ctrl/Cmd + kliknięcie."));
 }
 const categoryOptions = ["access", "network", "hardware", "software", "security", "other"].map(key => [key, labels[key]]);
 const teamOptions = () => [["", "Nieprzypisane"], ...state.teams.filter(team => team.active).map(team => [String(team.id), team.name])];
@@ -61,6 +65,8 @@ async function showView(name) {
 document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => operate(() => showView(button.dataset.view))));
 document.querySelectorAll("[data-close]").forEach(button => button.addEventListener("click", () => $(button.dataset.close).close()));
 document.querySelectorAll("dialog").forEach(dialog => dialog.addEventListener("close", () => dialog.querySelector(".dialog-notice")?.remove()));
+$("ticket-dialog").addEventListener("input", () => { state.detailDirty = true; });
+$("ticket-dialog").addEventListener("change", () => { state.detailDirty = true; });
 
 async function loadOverview() {
   const data = await api("/desk/api/overview");
@@ -80,6 +86,7 @@ async function loadOverview() {
   $("budget-progress").value = data.daily_budget_usd > 0 ? Math.min(100, data.daily_committed_usd / data.daily_budget_usd * 100) : 0;
   $("operating-state").replaceChildren(el("div", { class: "state-row" }, "Płatne analizy", badge(data.live_enabled ? "Włączone" : "Wyłączone", data.live_enabled ? "blue" : "neutral")), el("div", { class: "state-row" }, "Automatyczny triage", badge(data.auto_route ? "Włączony" : "Decyzja konsultanta")), el("div", { class: "state-row" }, "Samodzielne zamknięcia przez AI", badge("0 · zawsze konsultant", "good")));
   $("kpi-notes").textContent = data.notes;
+  $("operating-state").append(el("div", { class: "state-row" }, "n8n: nowe zgłoszenia", badge(data.automation_enabled ? (data.automation_mock ? "Automatycznie · MOCK" : "Automatycznie · OpenAI") : "Wyłączone", data.automation_enabled ? "blue" : "neutral")), el("div", { class: "state-row" }, "Zadania oczekujące / w toku", badge(String(data.automation_pending || 0))));
 }
 $("overview-refresh").onclick = () => operate(loadOverview);
 
@@ -104,13 +111,16 @@ async function loadTickets() {
 $("filter-tickets").onclick = () => operate(async () => { state.ticketOffset = 0; await loadTickets(); });
 $("tickets-prev").onclick = () => operate(async () => { state.ticketOffset = Math.max(0, state.ticketOffset - 30); await loadTickets(); });
 $("tickets-next").onclick = () => operate(async () => { state.ticketOffset += 30; await loadTickets(); });
-$("new-ticket").onclick = () => { $("create-form").reset(); $("create-dialog").showModal(); };
-$("create-form").onsubmit = event => { event.preventDefault(); operate(async () => { const form = event.target.elements; const ticket = await api("/tickets", "POST", { title: form.title.value, description: form.description.value }); $("create-dialog").close(); state.ticketOffset = 0; await loadTickets(); await openTicket(ticket.id); }); };
+$("new-ticket").onclick = () => { state.createRequest = null; $("create-form").reset(); $("create-dialog").showModal(); };
+$("create-form").onsubmit = event => { event.preventDefault(); operate(async () => { const form = event.target.elements; const body = { title: form.title.value, description: form.description.value }; const serialized = JSON.stringify(body); if (!state.createRequest || state.createRequest.body !== serialized) state.createRequest = { body: serialized, id: crypto.randomUUID() }; const ticket = await api("/tickets", "POST", body, { "Idempotency-Key": state.createRequest.id }); state.createRequest = null; $("create-dialog").close(); state.ticketOffset = 0; await loadTickets(); await openTicket(ticket.id); }); };
 
-async function openTicket(id) {
+async function openTicket(id, background = false) {
   await loadTeams();
-  const data = await api(`/desk/api/tickets/${id}`); state.ticket = data.ticket;
+  const data = await api(`/desk/api/tickets/${id}`);
+  if (background && (state.detailDirty || !$('ticket-dialog').open || state.ticket?.id !== id)) return;
+  state.ticket = data.ticket;
   const ticket = data.ticket;
+  state.detailDirty = false;
   $("detail-id").textContent = `ZGŁOSZENIE #${id} · WERSJA ${ticket.revision}`;
   $("detail-title").textContent = ticket.title;
   const panel = $("detail-content");
@@ -124,7 +134,11 @@ async function openTicket(id) {
     await openTicket(id);
     notice(result.status === "failed" ? result.error : result.status === "running" ? "Analiza nadal trwa. Odśwież szczegóły. Żądanie nie zostało powtórzone." : "Analiza zapisana. Sprawdź źródła i rekomendację.", result.status === "failed");
   }, "primary");
-  panel.replaceChildren(el("div", { class: "analysis-meta" }, badge(ticket.status), badge(ticket.priority, ticket.priority === "high" ? "bad" : "neutral"), ticket.escalated ? badge("Eskalacja", "bad") : null), el("p", { class: "ticket-description" }, ticket.description), el("div", { class: "mini-metrics" }, `Utworzono: ${date(ticket.created_at)}`, `Czas pracy: ${format(ticket.handling_minutes)} min`), el("div", { class: "mode-box" }, mode, el("p", { class: "hint" }, "Analiza uruchamia się wyłącznie po kliknięciu. OpenAI otrzyma opis i maks. 3 fragmenty wiedzy. Nie wpisuj sekretów. Mock nie jest uwzględniany w KPI automatyzacji i kosztów AI."), el("div", { class: "actions" }, generate, action("↻ Odśwież", () => openTicket(id)))));
+  const jobs = data.automation || [];
+  const queued = jobs.some(job => !["done", "escalated", "cancelled"].includes(job.status));
+  if (queued) { generate.dataset.locked = "true"; generate.disabled = true; generate.textContent = "Analiza w kolejce n8n"; }
+  panel.replaceChildren(el("div", { class: "analysis-meta" }, badge(ticket.status), badge(ticket.priority, ticket.priority === "high" ? "bad" : "neutral"), ...(ticket.categories || [ticket.category]).map(category => badge(labels[category], "blue")), ticket.escalated ? badge("Eskalacja", "bad") : null), el("p", { class: "ticket-description" }, ticket.description), miniMetrics( `Utworzono: ${date(ticket.created_at)}`, `Czas pracy: ${format(ticket.handling_minutes)} min`, `Główny: ${teamName(ticket.primary_team_id)}`, `Wspierające: ${(ticket.supporting_team_ids || []).map(teamName).join(", ") || "—"}`), el("div", { class: "mode-box" }, mode, el("p", { class: "hint" }, queued ? "n8n automatycznie analizuje nowe zgłoszenie. Nie klikaj Analizuj. Widok odświeża się co 5 sekund, dopóki nie edytujesz formularza." : "Analiza ręczna wymaga kliknięcia. Po włączeniu automatyzacji nowe zgłoszenia obsługuje n8n. OpenAI otrzymuje opis i maks. 3 fragmenty wiedzy. Mock jest bezpłatny."), el("div", { class: "actions" }, generate, action("↻ Odśwież", () => openTicket(id)))));
+  if (jobs.length) panel.append(el("section", { class: "detail-section" }, el("h3", {}, "Workflow n8n"), jobs.map(job => el("div", { class: "audit-entry" }, badge(job.status), ` ${job.mock ? "MOCK" : "OPENAI"} · próby odbioru: ${job.attempts}`, job.error ? el("p", {}, job.error) : null))));
   const analyses = el("section", { class: "detail-section" }, el("h3", {}, "Analizy i decyzje"));
   if (!data.analyses.length) analyses.append(el("p", { class: "hint" }, "Brak analiz. Zgłoszenie możesz obsłużyć ręcznie poniżej."));
   for (const analysis of data.analyses) analyses.append(analysisCard(analysis, ticket));
@@ -138,7 +152,7 @@ function analysisCard(analysis, ticket) {
   if (analysis.error) card.append(el("p", { class: "hint" }, analysis.error));
   if (analysis.status === "running") card.append(el("p", { class: "hint" }, "W toku lub przerwane przez restart. Nie ponawiaj z nowym identyfikatorem, zanim nie zweryfikujesz rozliczenia. Rezerwacja nadal chroni budżet."));
   if (result) {
-    card.append(el("h3", {}, result.summary), el("div", { class: "analysis-meta" }, badge(labels[result.category]), badge(result.priority), badge(teamName(result.team_id)), badge(`Pewność: ${format(result.confidence * 100)}%`), result.requires_human ? badge("Wymaga konsultanta", "warn") : null), el("p", {}, result.reason), el("h3", {}, "Propozycja odpowiedzi · szkic"), el("div", { class: "answer" }, result.proposed_response || "Brak propozycji."));
+    card.append(el("h3", {}, result.summary), el("div", { class: "analysis-meta" }, ...(result.categories || [result.category]).map(category => badge(labels[category], "blue")), badge(result.priority), badge(`Główny: ${teamName(result.primary_team_id ?? result.team_id)}`), ...(result.supporting_team_ids || []).map(id => badge(`Wsparcie: ${teamName(id)}`)), badge(`Pewność: ${format(result.confidence * 100)}%`), result.requires_human ? badge("Wymaga konsultanta", "warn") : null), el("p", {}, result.reason), el("h3", {}, "Propozycja odpowiedzi · szkic"), el("div", { class: "answer" }, result.proposed_response || "Brak propozycji."));
     card.append(el("h3", { class: "detail-section" }, "Źródła przekazane do modelu"));
     if (!analysis.sources.length) card.append(el("p", { class: "hint" }, "Brak pasujących źródeł. Zweryfikuj diagnozę i uzupełnij bazę wiedzy."));
     for (const source of analysis.sources) card.append(el("div", { class: "source" }, el("strong", {}, `[${source.chunk_id}] ${source.title} · v${source.version}${result.citations.includes(source.chunk_id) ? " · cytowane" : ""}`), el("p", {}, source.excerpt)));
@@ -149,13 +163,16 @@ function analysisCard(analysis, ticket) {
     }
   }
   const metrics = analysis.metrics || {};
-  card.append(el("div", { class: "mini-metrics" }, `Model: ${metrics.model || "—"}`, `Czas AI: ${metrics.elapsed_ms == null ? "—" : format(metrics.elapsed_ms / 1000, 2) + " s"}`, `Tokeny: ${metrics.input_tokens ?? "—"} wej. / ${metrics.output_tokens ?? "—"} wyj.`, `Koszt: ${usd(analysis.cost_usd)}`, `Rezerwacja: ${usd(analysis.reserved_usd)}`));
+  card.append(miniMetrics( `Model: ${metrics.model || "—"}`, `Czas AI: ${metrics.elapsed_ms == null ? "—" : format(metrics.elapsed_ms / 1000, 2) + " s"}`, `Tokeny: ${metrics.input_tokens ?? "—"} wej. / ${metrics.output_tokens ?? "—"} wyj.`, `Koszt: ${usd(analysis.cost_usd)}`, `Rezerwacja: ${usd(analysis.reserved_usd)}`));
   return card;
 }
 function manualForm(ticket) {
   const form = el("form", { class: "detail-section" }, el("h3", {}, "Ręczna obsługa i eskalacja"));
   form.append(el("div", { class: "form-grid" }, selectField("category", "Kategoria", categoryOptions, ticket.category), selectField("team_id", "Zespół", teamOptions(), ticket.team_id), selectField("status", "Status", ["new", "in_progress", "resolved"].map(key => [key, labels[key]]), ticket.status), selectField("priority", "Priorytet", ["low", "medium", "high"].map(key => [key, labels[key]]), ticket.priority)), el("label", { class: "check" }, el("input", { type: "checkbox", name: "escalated", checked: ticket.escalated }), "Eskalacja do konsultanta / specjalisty"), el("label", {}, "Powód eskalacji", el("input", { name: "escalation_reason", value: ticket.escalation_reason, maxLength: 2000 })), el("label", {}, "Dodaj czas pracy (minuty)", el("input", { name: "add_handling_minutes", type: "number", min: 0, max: 480, step: 0.1, value: 0, required: true })), el("label", {}, "Notatka konsultanta", el("textarea", { name: "note", required: true, rows: 2, maxLength: 2000 })), el("button", { class: "primary" }, "Zapisz obsługę zgłoszenia"));
-  form.onsubmit = event => { event.preventDefault(); operate(async () => { const f = form.elements; await api(`/desk/api/tickets/${ticket.id}/work`, "PATCH", { expected_revision: ticket.revision, category: f.category.value, team_id: f.team_id.value ? Number(f.team_id.value) : null, status: f.status.value, priority: f.priority.value, escalated: f.escalated.checked, escalation_reason: f.escalation_reason.value, add_handling_minutes: Number(f.add_handling_minutes.value), note: f.note.value }); await openTicket(ticket.id); notice("Zapisano ręczną obsługę i czas pracy."); }); };
+  form.querySelector(".form-grid").append(multiField("categories", "Pozostałe kategorie", categoryOptions, (ticket.categories || []).filter(category => category !== ticket.category)), multiField("supporting_team_ids", "Zespoły wspierające", teamOptions().filter(([key]) => key), ticket.supporting_team_ids || []));
+  form.elements.team_id.parentElement.firstChild.textContent = "Główny zespół odpowiedzialny";
+  form.elements.category.parentElement.firstChild.textContent = "Kategoria główna";
+  form.onsubmit = event => { event.preventDefault(); operate(async () => { const f = form.elements; const primary = f.team_id.value ? Number(f.team_id.value) : null; const support = Array.from(f.supporting_team_ids.selectedOptions, option => Number(option.value)); if (support.includes(primary)) throw new Error("Główny zespół nie może być jednocześnie wspierającym."); await api(`/desk/api/tickets/${ticket.id}/work`, "PATCH", { expected_revision: ticket.revision, category: f.category.value, categories: [f.category.value, ...Array.from(f.categories.selectedOptions, option => option.value).filter(value => value !== f.category.value)], primary_team_id: primary, supporting_team_ids: support, status: f.status.value, priority: f.priority.value, escalated: f.escalated.checked, escalation_reason: f.escalation_reason.value, add_handling_minutes: Number(f.add_handling_minutes.value), note: f.note.value }); await openTicket(ticket.id); notice("Zapisano ręczną obsługę i czas pracy."); }); };
   return form;
 }
 
@@ -201,3 +218,12 @@ async function loadSettings() {
 $("settings-form").onsubmit = event => { event.preventDefault(); operate(async () => { const f = event.target.elements; const body = { revision: state.settings.revision }; for (const [key, old] of Object.entries(state.settings)) if (key !== "revision") body[key] = typeof old === "boolean" ? f[key].checked : typeof old === "number" ? Number(f[key].value) : f[key].value; state.settings = await api("/desk/api/settings", "PUT", body); await loadSettings(); notice("Zapisano ustawienia. Wcześniejsze analizy wymagają ponownego sprawdzenia aktualności."); }); };
 $("team-form").onsubmit = event => { event.preventDefault(); operate(async () => { await api("/desk/api/teams", "POST", { name: event.target.elements.name.value, description: event.target.elements.description.value, active: true }); event.target.reset(); await loadSettings(); notice("Dodano zespół."); }); };
 operate(async () => { await loadTeams(); await loadOverview(); });
+setInterval(() => {
+  if (state.busy || document.hidden) return;
+  if ($("ticket-dialog").open) {
+    if (!state.detailDirty && state.ticket) operate(() => openTicket(state.ticket.id, true));
+  } else if (!document.querySelector("dialog[open]")) {
+    if (!$("view-tickets").hidden) operate(loadTickets);
+    else if (!$("view-overview").hidden) operate(loadOverview);
+  }
+}, 5000);

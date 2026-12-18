@@ -2,11 +2,13 @@
 from urllib.parse import urlsplit
 
 from fastapi.responses import JSONResponse
+from app.automation_security import automation_authorized
 
 
 async def local_only(request, call_next):
     host = request.url.hostname
-    if host not in {"localhost", "127.0.0.1", "::1"} or request.client is None or request.client.host not in {"127.0.0.1", "::1"}:
+    integration = request.url.path.startswith("/desk/api/automation/") and host in {"localhost", "127.0.0.1", "::1", "host.docker.internal"} and automation_authorized(request)
+    if not integration and (host not in {"localhost", "127.0.0.1", "::1"} or request.client is None or request.client.host not in {"127.0.0.1", "::1"}):
         return JSONResponse({"detail": "This edition is available on loopback only."}, status_code=403)
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         origin = request.headers.get("origin")

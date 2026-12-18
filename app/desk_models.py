@@ -1,7 +1,7 @@
 """Service Desk data, kept separate from the public ticket representation."""
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, Computed, DateTime, Float, ForeignKey, Identity, Index, Integer, String, Text, func
+from sqlalchemy import Boolean, CheckConstraint, Computed, DateTime, Float, ForeignKey, Identity, Index, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -29,6 +29,8 @@ class TicketWork(Base):
     ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"), primary_key=True)
     team_id: Mapped[int | None] = mapped_column(ForeignKey("desk_teams.id"))
     category: Mapped[str] = mapped_column(String(30), default="other")
+    categories: Mapped[list] = mapped_column(JSONB, default=lambda: ["other"], server_default='["other"]')
+    supporting_team_ids: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
     escalated: Mapped[bool] = mapped_column(Boolean, default=False)
     escalation_reason: Mapped[str] = mapped_column(Text, default="")
     handling_minutes: Mapped[float] = mapped_column(Float, default=0)
@@ -84,3 +86,27 @@ class AuditEvent(Base):
     actor: Mapped[str] = mapped_column(String(40), default="local-consultant")
     details: Mapped[dict] = mapped_column(JSONB, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TicketSubmission(Base):
+    __tablename__ = "desk_submissions"
+    key: Mapped[str] = mapped_column(String(36), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id", ondelete="SET NULL"))
+
+
+class AutomationJob(Base):
+    __tablename__ = "desk_automation_jobs"
+    __table_args__ = (UniqueConstraint("ticket_id", "ticket_revision", name="uq_desk_automation_ticket_revision"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id", ondelete="SET NULL"), index=True)
+    ticket_revision: Mapped[int] = mapped_column(Integer)
+    analysis_id: Mapped[str] = mapped_column(String(36), unique=True)
+    mock: Mapped[bool] = mapped_column(Boolean)
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    lease_token: Mapped[str | None] = mapped_column(String(36))
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -1,21 +1,28 @@
 from typing import Annotated
+from hashlib import sha256
+import json
+from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Path, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Path, Response
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.database import get_session
+from app.automation import router as automation_router
+from app.desk_models import TicketSubmission
 from app.desk import ASSETS as DESK_ASSETS, router as desk_router
 from app.local_security import local_only
 from app.models import TicketRecord
 from app.playground import ASSETS, router as playground_router
 from app.schemas import Ticket, TicketCreate, TicketUpdate
 from app.services.desk_support import audit, now, touch
+from app.services.automation import enqueue
 
 app = FastAPI()
 app.middleware("http")(local_only)
 app.include_router(desk_router)
+app.include_router(automation_router)
 app.mount("/desk/assets", StaticFiles(directory=DESK_ASSETS), name="desk_assets")
 app.include_router(playground_router)
 app.mount("/playground/assets", StaticFiles(directory=ASSETS), name="playground_assets")
@@ -42,12 +49,29 @@ def get_tickets(session: DatabaseSession) -> list[Ticket]:
 
 
 @app.post("/tickets", status_code=201)
-def create_ticket(ticket: TicketCreate, session: DatabaseSession) -> Ticket:
+def create_ticket(ticket: TicketCreate, session: DatabaseSession, idempotency_key: Annotated[UUID | None, Header()] = None) -> Ticket:
+    fingerprint = sha256(json.dumps(ticket.model_dump(), sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    if idempotency_key is not None:
+        key = str(idempotency_key)
+        session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": "ticket:" + key})
+        submission = session.get(TicketSubmission, key)
+        if submission:
+            if submission.fingerprint != fingerprint:
+                raise HTTPException(409, "Idempotency key already used for a different ticket")
+            if submission.ticket_id is None:
+                raise HTTPException(410, "Previously created ticket was deleted")
+            original = session.scalar(select(TicketRecord).where(TicketRecord.id == submission.ticket_id).with_for_update())
+            if original is None:
+                raise HTTPException(410, "Previously created ticket was deleted")
+            return Ticket.model_validate(original)
     record = TicketRecord(**ticket.model_dump())
     if ticket.status == "resolved":
         record.resolved_at = now()
     session.add(record)
     session.flush()
+    if idempotency_key is not None:
+        session.add(TicketSubmission(key=str(idempotency_key), fingerprint=fingerprint, ticket_id=record.id))
+    enqueue(session, record)
     audit(session, "ticket.created", record.id)
     session.commit()
     return Ticket.model_validate(record)
