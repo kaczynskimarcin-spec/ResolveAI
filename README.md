@@ -1,6 +1,41 @@
 # ResolveAI
 
-API ze sprawdzeniem działania oraz tworzeniem, odczytem, aktualizacją i usuwaniem zgłoszeń IT w PostgreSQL.
+Lokalny AI Service Desk do portfolio: obsługa zgłoszeń IT, RAG na bazie firmowej wiedzy,
+kontrolowany triage AI, historia decyzji i biznesowe KPI. FastAPI + PostgreSQL,
+interfejs HTML/CSS/JavaScript bez frameworków.
+
+## Dashboard Service Desk
+
+Po aktualizacji uruchom migrację i backend:
+
+```powershell
+docker compose up -d --wait postgres
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Otwórz **http://127.0.0.1:8000/desk**. Dotychczasowy Playground jest pod `/playground`.
+Kontrakty `/health` i CRUD `/tickets` pozostają bez zmian.
+
+1. W ustawieniach dodaj rzeczywiste zespoły i ich zakres odpowiedzialności.
+2. W bazie wiedzy dodaj zatwierdzone artykuły; początkowo baza jest pusta.
+3. Utwórz zgłoszenie, otwórz szczegóły i uruchom bezpłatną analizę **mock**.
+4. Sprawdź źródła, przyjmij lub odrzuć triage; ręcznie obsłuż zgłoszenie i zapisz czas pracy.
+5. Opcjonalnie włącz płatne analizy w ustawieniach. Korzystają z istniejących
+   `OPENAI_API_KEY` i `OPENAI_MODEL` w `.env`, z limitem kosztu żądania i budżetem dziennym.
+
+Edytowalny prompt, automatyczny routing, progi pewności, budżety i parametry KPI są
+zapisywane w PostgreSQL. Płatne analizy i automatyczny triage są domyślnie wyłączone.
+Mock nigdy nie wywołuje OpenAI ani nie podwyższa KPI automatyzacji.
+Przyjęcie mocka może zmienić demonstracyjne zgłoszenie — jest wyraźnie oznaczone w historii.
+
+Ta edycja służy do własnego użytku: **bez logowania, wyłącznie loopback**.
+Middleware odrzuca zewnętrzne adresy klienta, obce nagłówki Host i zapisy cross-origin.
+Nie wdrażaj jej przez publiczny reverse proxy; potrzebne będą SSO/RBAC, HTTPS i polityki danych.
+Integracja n8n pozostaje na kolejny etap. Nie dodano nowych zależności.
+
+Szczegóły działania, granice automatyzacji, wzory KPI, koszty, API i ograniczenia:
+[dokumentacja Service Desk](docs/service-desk.md).
 
 Polecenia uruchamiaj w PowerShell, w katalogu projektu.
 
@@ -298,15 +333,16 @@ $env:Path = "$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin;$env:Path"
 ## Serwis OpenAI
 
 `app/services/openai_service.py` udostępnia `generate_text(prompt, max_output_tokens=256)`
-i korzysta z oficjalnego OpenAI SDK oraz Responses API. Nie jest podłączony do
-endpointów zgłoszeń i nie czyta ani nie zmienia danych w bazie.
+i metryki przez `generate_response()`. Korzysta z oficjalnego OpenAI SDK oraz Responses API.
+Sam klient nie czyta ani nie zmienia bazy; warstwa Service Desk uruchamia analizę
+wyłącznie na jawne żądanie, zapisuje wynik i stosuje zasady kontroli decyzji.
 
 Wpisz `OPENAI_API_KEY` i `OPENAI_MODEL` wyłącznie w lokalnym `.env`.
 W `.env.example` oba pola pozostają puste. Ustaw model obsługujący Responses API;
 serwis nie wybiera ani nie zmienia modelu automatycznie. Zmienne środowiskowe mają
 pierwszeństwo przed plikiem. Brak konfiguracji zwraca `OpenAIConfigurationError`.
-Integracja jest używana przez ręczny Playground; nie pobiera zgłoszeń z bazy
-i nie zmienia odpowiedzi CRUD ani `/health`.
+Integracja jest używana przez ręczny Playground oraz analizy Service Desk.
+Samo wywołanie dotychczasowych endpointów CRUD ani `/health` nie uruchamia AI.
 
 Sprawdzenie rzeczywistego połączenia z konfiguracją z `.env`:
 

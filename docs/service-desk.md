@@ -1,0 +1,186 @@
+# ResolveAI Service Desk
+
+Wersja do własnego użytku i portfolio, bez uwierzytelniania. Dashboard jest dostępny
+pod `/desk`, a API pod `/desk/api`. Nie jest to gotowe wdrożenie korporacyjne:
+przed udostępnieniem pracownikom potrzebne są SSO, RBAC, HTTPS, kopie zapasowe,
+retencja, zgody na przetwarzanie danych i ewaluacja skuteczności na firmowych zgłoszeniach.
+
+## Przepływ obsługi
+
+1. Zgłoszenie powstaje przez istniejący `POST /tickets` lub formularz dashboardu.
+   Tworzenie, odczyty i zmiany CRUD nie wysyłają zapytań do modelu.
+2. Konsultant wybiera mock lub OpenAI i klika przycisk analizy.
+3. Serwer pobiera maksymalnie trzy fragmenty aktywnej wiedzy i opisy aktywnych zespołów.
+4. Responses API otrzymuje oddzielne instrukcje i dane JSON, `store=False`, limit
+   tokenów i schemat Structured Outputs. Brak automatycznych ponowień.
+5. Wynik zawiera kategorię, priorytet, zespół, podsumowanie, szkic odpowiedzi,
+   deklarowaną pewność, uzasadnienie i cytowane fragmenty. Jest walidowany ponownie
+   przez Pydantic oraz sprawdzany względem przekazanych ID zespołów i źródeł.
+6. Konsultant przyjmuje albo odrzuca rekomendację z komentarzem, lub obsługuje
+   zgłoszenie ręcznie: przydział, kategoria, priorytet, status, eskalacja i czas pracy.
+
+AI nie wysyła szkicu do zgłaszającego, nie wykonuje komend, nie nadaje uprawnień
+i nie zamyka zgłoszenia. Zapisany szkic nie oznacza rozwiązania problemu.
+Kategorie: `access`, `network`, `hardware`, `software`, `security`, `other`.
+Priorytety zachowują istniejące `low`, `medium`, `high`.
+
+## Automatyzacja i kontrola konsultanta
+
+Automatyczny triage jest domyślnie wyłączony. Po włączeniu stosuje kategorię,
+priorytet i zespół wyłącznie dla ukończonej analizy OpenAI, gdy:
+
+- zespół jest aktywny, a wynik cytuje przekazane źródło;
+- pewność osiąga skonfigurowany próg (domyślnie 0,9, minimum 0,8);
+- model nie wymaga konsultanta, a kategoria nie dotyczy bezpieczeństwa ani dostępu;
+- zgłoszenie, prompt i wersje źródeł są nadal aktualne.
+
+Pozostałe ukończone wyniki OpenAI eskalują zgłoszenie do konsultanta. Nie zmieniają
+wtedy jego priorytetu, kategorii ani zespołu. Ręczne zatwierdzenie może zastosować
+triage, ale nie usuwa automatycznie eskalacji — zamyka ją konsultant.
+Pewność jest deklaracją modelu; nie jest skalibrowanym prawdopodobieństwem.
+Nie wykrywamy wszystkich fałszywych diagnoz ani sprzeczności ze źródłami.
+
+Każda zmiana zgłoszenia podnosi `revision`. Ręczne operacje dashboardu wymagają
+`expected_revision`, a edycja artykułu — `version`. Konflikt zwraca 409.
+Zmiana w trakcie generowania oznacza wynik jako `stale`; nie stosuje go automatycznie.
+Zmiana listy zespołów lub ich opisów również podnosi wersję konfiguracji.
+Przyjęcie starszej analizy po zmianie zgłoszenia, promptu lub źródeł jest blokowane.
+Historia zawiera inicjowanie analiz, błędy, decyzje, eskalacje, zmiany konfiguracji
+i ręczną obsługę. W edycji lokalnej identyfikator aktora nie jest dowodem tożsamości
+ani niezmiennym audytem regulacyjnym.
+
+## Wiedza i RAG
+
+Artykuły są wprowadzane ręcznie jako tekst; nie pobieramy URL ani plików z sieci.
+Treść do 50 000 znaków jest dzielona na fragmenty do 1500 znaków z nakładaniem
+300 znaków. PostgreSQL indeksuje `tsvector` konfiguracją `simple` i indeksem GIN.
+Zapytanie wyszukuje maks. 24 słowa po usunięciu podstawowych słów pospolitych,
+łączy je OR i wybiera trzy fragmenty według `ts_rank_cd`.
+
+To lokalny RAG leksykalny, bez embeddingów i dodatkowej bazy. Nie rozpoznaje
+automatycznie synonimów ani pełnej polskiej fleksji. Test wyszukiwania w dashboardzie
+jest bezpłatny. Aktualizacja i archiwizacja przebudowują indeks w jednej transakcji;
+usunięcie dokumentu usuwa fragmenty. Historyczna analiza zachowuje użyte fragmenty,
+wersje i cytowania. Usunięcie artykułu nie usuwa historycznych kopii z analiz.
+
+Baza wiedzy, zespoły i firmowe procedury nie są automatycznie wypełniane fikcyjnymi
+danymi. Przykładowe dane istnieją wyłącznie w izolowanych testach.
+
+## Koszty i odporność
+
+- Domyślnie: mock, płatne analizy wyłączone, 1200 tokenów wyjściowych,
+  budżet 1 USD/dzień UTC i limit 0,03 USD/żądanie. Wartości można zmienić w dashboardzie.
+- Sekrety i model pozostają w `.env`; model jest wybierany na serwerze. Nieznana
+  stawka blokuje płatną analizę. Obowiązuje wersjonowany cennik z poprzedniego etapu
+  (`app/services/openai_pricing.py`); należy go aktualizować przy zmianach stawek.
+- Przed siecią transakcja rezerwuje koszt: zachowawczy limit wejścia z liczby bajtów
+  promptu, schematu i instrukcji + 1024 tokeny narzutu oraz limit wyjścia. Całość
+  kontekstu jest ograniczona do 24 000 bajtów z narzutem. To szacunek, nie limit
+  finansowy egzekwowany przez OpenAI. Ustaw również limity projektu u dostawcy.
+- Rezerwacje są serializowane blokadą w PostgreSQL, więc wiele workerów nie przyzna
+  równocześnie tego samego budżetu. Maksymalnie cztery płatne analizy mają stan `running`.
+  Nie trzymamy transakcji bazy podczas wywołania sieciowego.
+- UUID żądania jest trwałym kluczem idempotencji. Ten sam UUID nie wywoła API drugi
+  raz; inny bilet/tryb/wersja dla tego UUID zwraca 409. Przycisk jest blokowany w czasie
+  oczekiwania. Po utracie odpowiedzi klient zachowuje klucz w pamięci otwartej strony.
+- Po sukcesie koszt jest wyliczany z użycia wejścia, cache i wyjścia. Błędny JSON
+  lub nieukończona odpowiedź również mogą kosztować i są ujmowane w rejestrze.
+  Timeout, brak metryk i nieznany faktyczny tier pozostawiają koszt nieznany;
+  rezerwacja nadal obciąża budżet. Nie deklarujemy zerowego kosztu błędów.
+- Usunięcie zgłoszenia nie usuwa historii kosztów. Dzień rozliczeniowy to dzień
+  utworzenia analizy w UTC, nie moment ujęcia kosztu na fakturze dostawcy.
+- Restart w trakcie żądania może pozostawić `running` i rezerwację. Nie ponawiamy
+  takich żądań automatycznie ani nie zwalniamy niepewnego kosztu. Na tym etapie
+  wymagana jest weryfikacja operatora w bazie i w rozliczeniu dostawcy; brak kolejki
+  zadań i automatycznego uzgadniania rozliczeń. Tę granicę widać w widoku analizy.
+
+Budżety i KPI dotyczą **analiz Service Desk**. Dotychczasowy Playground, polecenie
+diagnostyczne i wywołania innych klientów API są poza tym rejestrem.
+Nie ma zadań okresowych, analizy w tle, integracji n8n ani automatycznych retry.
+
+## KPI i ich definicje
+
+Dashboard pokazuje dane od początku działania, poza dziennym budżetem UTC.
+
+| KPI | Definicja |
+| --- | --- |
+| Automatyzacja triage | Unikalne istniejące zgłoszenia z automatycznie zastosowanym triage / unikalne istniejące zgłoszenia z ukończoną analizą OpenAI × 100%. Mock jest wykluczony. Brak analiz = brak wartości. |
+| Całkowicie automatyczne rozwiązania | Zawsze 0: rozwiązanie wymaga konsultanta. |
+| Średni czas pracy | Zarejestrowane minuty pracy / rozwiązane zgłoszenia z dodatnim zarejestrowanym czasem. |
+| Czas do rozwiązania | Średni czas kalendarzowy od utworzenia do rozwiązania, wyłącznie gdy obie daty są znane i poprawne. |
+| Koszt AI | Suma oszacowanych kosztów z tokenów OpenAI, osobno liczba żądań z nieznanym kosztem. |
+| Zaangażowany budżet | Suma kosztów, a dla nieznanych kosztów — pozostawionych rezerwacji. |
+| Zaoszczędzone minuty | Liczba rozwiązanych zgłoszeń z czasem × czas bazowy − ich zarejestrowane minuty. Wynik może być ujemny. |
+| Oszczędności brutto | Zaoszczędzone minuty / 60 × stawka konsultanta w USD. |
+| Oszczędności netto | Oszczędności brutto − zaangażowany budżet AI (wszystkie analizy Service Desk). |
+
+Czas bazowy i stawka domyślnie wynoszą 0. Bez ich konfiguracji lub bez czasu pracy
+oszczędności nie są wyceniane. To scenariusz biznesowy oparty na zadanych założeniach,
+nie dowód przyczynowej redukcji kosztów przez AI. Nie dolicza kosztów infrastruktury,
+wdrożenia ani utrzymania. Dat historycznych zgłoszeń migracja nie wymyśla.
+Ponowne otwarcie usuwa bieżącą datę rozwiązania; ponowne zamknięcie zapisuje nową.
+
+## Bezpieczeństwo i skalowanie
+
+Serwer powinien nasłuchiwać na `127.0.0.1`. Middleware weryfikuje klienta loopback
+i Host (`127.0.0.1`, `localhost`, `::1`), odrzuca zapisy z obcych Origin/Sec-Fetch-Site
+i ogranicza treść żądań Service Desk do 256 KiB. Brak CORS dla obcych stron.
+Dashboard ma CSP, kod i style z własnego serwera; renderuje treść przez `textContent`.
+Brak zewnętrznych fontów, CDN, frameworków frontendowych i skryptów analitycznych.
+
+Prompt oddziela instrukcje od nieufnej treści zgłoszenia i wiedzy. Nie udostępniamy
+modelowi narzędzi wykonawczych. Maskujemy podstawowe wzorce kluczy, haseł i adresów
+e-mail przed przekazaniem kontekstu; nie jest to pełny DLP ani gwarancja anonimizacji.
+Nigdy nie wprowadzaj prawdziwych sekretów do zgłoszeń, notatek ani artykułów.
+Treść zgłoszenia i dopasowane fragmenty w trybie OpenAI opuszczają komputer.
+`store=False` nie zastępuje polityk retencji dostawcy. `.env` pozostaje ignorowany,
+a hook `scripts/check_secrets.py` chroni commit.
+
+Listy dashboardu mają paginację (domyślnie 30, maks. 100); RAG korzysta z indeksu GIN,
+spójność i budżety są w PostgreSQL. Oryginalny `GET /tickets` zachowuje starszy kontrakt
+pełnej listy. KPI skanują historię; duże wdrożenie będzie wymagało agregatów, paginacji
+kursorem i retencji. Aktualne rozwiązanie nie obiecuje SLA ani obsługi wielotenantowej.
+
+## API
+
+Interaktywne schematy są pod `/docs`.
+
+| Ścieżka `/desk/api` | Operacje |
+| --- | --- |
+| `/overview` | GET: KPI i budżet |
+| `/settings` | GET, PUT: prompt, limity, KPI, wersja konfiguracji |
+| `/teams`, `/teams/{id}` | GET/POST listy, PUT zespołu i archiwizacja |
+| `/knowledge`, `/knowledge/{id}` | GET/POST listy, GET/PUT/DELETE artykułu |
+| `/search?q=...` | GET: do trzech pasujących fragmentów |
+| `/tickets` | GET: paginacja i filtry tytułu, statusu, priorytetu, eskalacji |
+| `/tickets/{id}` | GET: zgłoszenie, ostatnie 30 analiz i 50 zdarzeń |
+| `/tickets/{id}/work` | PATCH: ręczna obsługa z `expected_revision` |
+| `/tickets/{id}/analyses` | POST: `{request_id, expected_revision, mock}`; domyślnie mock |
+| `/analyses` | GET: rejestr analiz i kosztów z paginacją |
+| `/analyses/{id}/review` | POST: `{decision: accept/reject, expected_revision, note}` |
+
+Operacja generowania zwraca 200 z trwałym stanem (`completed`, `failed`, `running`)
+i metrykami; błąd modelu jest w bezpiecznym `error`. Braki zasobów: 404; walidacja:
+422; konflikt wersji/idempotencji/cennika: 409; wyłączony tryb płatny: 403;
+przekroczony koszt lub liczba równoczesnych analiz: 429.
+
+## Testy
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+node tests/desk_browser.mjs
+node tests/playground_browser.mjs
+```
+
+Testy HTTP używają prawdziwego PostgreSQL w tymczasowych bazach, z mockami OpenAI.
+Obejmują klasyfikację, priorytet, routing, RAG, eskalacje, decyzje, konflikty wersji,
+błędy modelu, koszty, timeouty, idempotencję i równoczesną rezerwację budżetu.
+Istniejące testy CRUD nadal sprawdzają 50 równoczesnych zapisów, migracje i restart.
+Przeglądarkowe testy wymagają istniejącego Node z WebSocket oraz Chrome/Edge;
+nie instalują paczek ani przeglądarki. `PLAYGROUND_BROWSER` może wskazać plik Chromium.
+Nowy test dashboardu tworzy osobną bazę, blokuje użycie prawdziwego klucza API,
+sprawdza workflow mock, KPI, brak XSS i układ mobilny, a następnie usuwa testową bazę.
+Wyłącznie osobno włączany test `RUN_OPENAI_LIVE_TEST=1` wykonuje płatne zapytanie.
+
+Implementacja Structured Outputs opiera się na
+[oficjalnej dokumentacji OpenAI](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses).
