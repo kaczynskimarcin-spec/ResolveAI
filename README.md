@@ -32,10 +32,49 @@ Przyjęcie mocka może zmienić demonstracyjne zgłoszenie — jest wyraźnie oz
 Ta edycja służy do własnego użytku: **bez logowania, wyłącznie loopback**.
 Middleware odrzuca zewnętrzne adresy klienta, obce nagłówki Host i zapisy cross-origin.
 Nie wdrażaj jej przez publiczny reverse proxy; potrzebne będą SSO/RBAC, HTTPS i polityki danych.
-Integracja n8n pozostaje na kolejny etap. Nie dodano nowych zależności.
+Wyjątkiem od granicy loopback są trzy endpointy integracji n8n, chronione osobnym
+sekretem i ograniczone do obsługi kolejki. Nie dodano nowych zależności.
 
 Szczegóły działania, granice automatyzacji, wzory KPI, koszty, API i ograniczenia:
 [dokumentacja Service Desk](docs/service-desk.md).
+
+## Automatyczna analiza i routing przez n8n
+
+Klasyfikacja obsługuje wiele kategorii, jeden główny zespół odpowiedzialny i zespoły
+wspierające. Dashboard pokazuje rekomendacje, stan workflow i historię; pozwala
+poprawić klasyfikację ręcznie. Kategorie `security` lub `access`, także dodatkowe,
+wymagają konsultanta. Dotychczasowy kontrakt CRUD pozostaje zgodny.
+
+Bezpłatne uruchomienie na osobnym demo:
+
+```powershell
+docker compose up -d --wait
+.\.venv\Scripts\python.exe -m scripts.setup_n8n --scope demo
+# Uruchom ponownie proces demo, aby odczytał wygenerowany lokalny token:
+.\.venv\Scripts\python.exe -m scripts.run_demo
+```
+
+W ustawieniach **demo na porcie 8001** włącz „n8n: automatyczna analiza nowych
+zgłoszeń” i „Automatyczny routing”; pozostaw tryb mock. Harmonogram n8n odbiera
+zadania co 10 sekund. Utwórz nowe zgłoszenie — nie trzeba klikać „Analizuj”.
+Widok odświeża się co 5 sekund i zachowuje niezapisane edycje formularza.
+Istniejące 50 zgłoszeń nie jest automatycznie analizowane po włączeniu przełącznika.
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.check_n8n_demo
+```
+
+Ten test włącza wyłącznie darmową automatyzację demo i zostawia dwa oznaczone
+zgłoszenia pokazujące routing oraz eskalację. Ponowne uruchomienie wykorzystuje te
+same ID zgłoszeń. Nie wysyła ręcznej analizy ani nie wywołuje OpenAI.
+
+Kolejka, dzierżawy i stałe identyfikatory analizy są zapisane w PostgreSQL.
+Ponowienie workflow nie powtarza wywołania SDK; timeout lub przerwanie z niepewnym
+wynikiem kończy się eskalacją i zachowaniem rezerwacji budżetu. Formularz tworzenia
+zgłoszeń wysyła `Idempotency-Key`; równoczesne ponowienia nie tworzą kolejnych rekordów.
+
+Instrukcja poświadczeń, obsługi awarii i osobnego włączenia płatnego środowiska:
+[n8n/README.md](n8n/README.md). Klucz OpenAI pozostaje wyłącznie w backendzie.
 
 ## Środowisko demonstracyjne: 6 zespołów, 20 artykułów, 50 zgłoszeń
 
@@ -48,7 +87,7 @@ Demo: **http://127.0.0.1:8001/desk**. Ten sam backend korzysta z osobnej bazy
 KPI pozostają oddzielone; nie zmieniaj `DATABASE_URL` w `.env`.
 Rekordy mają oznaczenia `[DEMO]`, a dashboard wyraźny baner fikcyjnych danych i KPI.
 Płatne wywołania są blokowane, także w Playgroundzie. Ponowne uruchomienie nie
-duplikuje danych i zachowuje edycje konsultanta. Nie dodano zależności ani migracji.
+duplikuje danych i zachowuje edycje konsultanta. Demo używa tych samych migracji co backend.
 
 Wzorcowa klasyfikacja do późniejszej ewaluacji jest w `demo/expected.json`, poza
 zgłoszeniami i RAG. Instrukcja, rozkład scenariuszy i mapowanie ID:
@@ -352,14 +391,16 @@ $env:Path = "$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin;$env:Path"
 `app/services/openai_service.py` udostępnia `generate_text(prompt, max_output_tokens=256)`
 i metryki przez `generate_response()`. Korzysta z oficjalnego OpenAI SDK oraz Responses API.
 Sam klient nie czyta ani nie zmienia bazy; warstwa Service Desk uruchamia analizę
-wyłącznie na jawne żądanie, zapisuje wynik i stosuje zasady kontroli decyzji.
+na żądanie konsultanta lub przez włączony workflow n8n, zapisuje wynik i stosuje zasady kontroli decyzji.
 
 Wpisz `OPENAI_API_KEY` i `OPENAI_MODEL` wyłącznie w lokalnym `.env`.
 W `.env.example` oba pola pozostają puste. Ustaw model obsługujący Responses API;
 serwis nie wybiera ani nie zmienia modelu automatycznie. Zmienne środowiskowe mają
 pierwszeństwo przed plikiem. Brak konfiguracji zwraca `OpenAIConfigurationError`.
 Integracja jest używana przez ręczny Playground oraz analizy Service Desk.
-Samo wywołanie dotychczasowych endpointów CRUD ani `/health` nie uruchamia AI.
+Przy wyłączonej automatyzacji CRUD nie uruchamia AI. Po jej włączeniu `POST /tickets`
+zapisuje także zadanie n8n w tej samej transakcji; odczyt, PATCH, DELETE i `/health`
+nie tworzą analiz. Płatny tryb wymaga dodatkowego jawnego włączenia.
 
 Sprawdzenie rzeczywistego połączenia z konfiguracją z `.env`:
 
@@ -419,7 +460,7 @@ git config --local core.hooksPath .githooks
 
 Hook `pre-commit` uruchamia `scripts/check_secrets.py`, który sprawdza zawartość
 indeksu Git. Blokuje także wymuszone dodanie `.env`, rozpoznane klucze OpenAI
-oraz aktualny lokalny klucz w dowolnym dodawanym pliku. Nie wypisuje wykrytego
+oraz aktualny lokalny klucz i oba tokeny automatyzacji w dowolnym dodawanym pliku. Nie wypisuje wykrytego
 sekretu. `.env.example` może zawierać tylko nazwy zmiennych i bezpieczne przykłady.
 Jeżeli skaner nie potrafi odczytać przypisania `OPENAI_API_KEY` w lokalnym `.env`
 (np. przez niedomknięty cudzysłów), również blokuje commit. Sprawdza klucz zarówno

@@ -69,7 +69,7 @@ Dashboard demo może pokazywać czasy i szacunkowe oszczędności z fikcyjnego c
 bazowego **20 min** i stawki **30 USD/h**. Są to wyłącznie symulowane KPI tego
 środowiska, bez wartości dowodowej dla realnych oszczędności.
 Nie tworzymy udawanych analiz, tokenów, faktur ani kosztów OpenAI. Początkowo liczba
-analiz wynosi zero. Analiza uruchomiona ręcznie jako mock również nie zwiększa
+analiz wynosi zero. Analiza mock, ręczna lub z workflow n8n, również nie zwiększa
 rzeczywistej automatyzacji ani kosztów AI.
 
 ## Blokada kosztów
@@ -79,13 +79,19 @@ rzeczywistej automatyzacji ani kosztów AI.
   kosztu równe zero.
 - Punkt startowy blokuje HTTP próby płatnej analizy zgłoszenia i Playgroundu
   odpowiedzią 403, zanim żądanie trafi do klienta modelu.
-- Próba włączenia płatnego AI, podniesienia budżetu lub automatycznego triage przez
-  ustawienia demo również zwraca 403. Parametry KPI i prompt można edytować.
+- Próba włączenia płatnego AI, wyłączenia `automation_mock` lub podniesienia budżetu
+  przez ustawienia demo również zwraca 403. Parametry KPI i prompt można edytować.
+- `automation_enabled=true` oraz `auto_route=true` pozwalają uruchomić bezpłatny
+  workflow n8n z wieloma kategoriami i zespołami. Instrukcja: [n8n](../n8n/README.md).
+  Dotyczy wyłącznie nowych zgłoszeń. Początkowa pięćdziesiątka nie trafia do kolejki.
 - Proces demo dostaje pusty `OPENAI_API_KEY`, który ma pierwszeństwo przed `.env`.
-  Prawdziwy klucz pozostaje w niezmienionym pliku i nie jest używany ani ujawniany.
+  Prawdziwy klucz pozostaje w `.env`; nie jest zmieniany, używany ani ujawniany przez demo.
 
 Do bezpłatnych ćwiczeń wybierz mock. Jest to demonstracja przepływu pracy,
-nie rzeczywista analiza semantyczna przez model.
+nie rzeczywista analiza semantyczna przez model. Mock korzysta z prostych reguł
+słów kluczowych, nie odczytuje wzorców ewaluacji i może błędnie interpretować negację.
+`scripts.check_n8n_demo` dodaje dwa kolejne zgłoszenia testowe, idempotentnie; nie
+zmienia zestawu 50 przypadków ani jego wzorców. Koszty i realne KPI AI pozostają zerowe.
 
 ## Wzorcowe odpowiedzi i przyszła ewaluacja
 

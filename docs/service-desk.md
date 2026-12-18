@@ -8,37 +8,58 @@ retencja, zgody na przetwarzanie danych i ewaluacja skuteczności na firmowych z
 ## Przepływ obsługi
 
 1. Zgłoszenie powstaje przez istniejący `POST /tickets` lub formularz dashboardu.
-   Tworzenie, odczyty i zmiany CRUD nie wysyłają zapytań do modelu.
-2. Konsultant wybiera mock lub OpenAI i klika przycisk analizy.
+   Przy włączonej automatyzacji transakcja zapisuje też zadanie do kolejki PostgreSQL.
+   Odczyty i edycje CRUD nie tworzą nowych analiz.
+2. n8n odbiera nowe zadania co 10 sekund i uruchamia analizę bez kliknięcia.
+   Przy wyłączonej automatyzacji konsultant wybiera mock lub OpenAI i klika analizę.
 3. Serwer pobiera maksymalnie trzy fragmenty aktywnej wiedzy i opisy aktywnych zespołów.
 4. Responses API otrzymuje oddzielne instrukcje i dane JSON, `store=False`, limit
    tokenów i schemat Structured Outputs. Brak automatycznych ponowień.
-5. Wynik zawiera kategorię, priorytet, zespół, podsumowanie, szkic odpowiedzi,
+5. Wynik zawiera kategorie, priorytet, główny zespół i zespoły wspierające, podsumowanie, szkic odpowiedzi,
    deklarowaną pewność, uzasadnienie i cytowane fragmenty. Jest walidowany ponownie
    przez Pydantic oraz sprawdzany względem przekazanych ID zespołów i źródeł.
 6. Konsultant przyjmuje albo odrzuca rekomendację z komentarzem, lub obsługuje
-   zgłoszenie ręcznie: przydział, kategoria, priorytet, status, eskalacja i czas pracy.
+   zgłoszenie ręcznie: przydziały, kategorie, priorytet, status, eskalacja i czas pracy.
 
 AI nie wysyła szkicu do zgłaszającego, nie wykonuje komend, nie nadaje uprawnień
 i nie zamyka zgłoszenia. Zapisany szkic nie oznacza rozwiązania problemu.
 Kategorie: `access`, `network`, `hardware`, `software`, `security`, `other`.
 Priorytety zachowują istniejące `low`, `medium`, `high`.
+Lista kategorii jest niepusta, bez powtórzeń; pierwsza jest główną. Jeden główny
+zespół odpowiada za zgłoszenie, a lista wspierających nie zawiera go ani duplikatów.
+Brak odpowiedniego zespołu oznacza brak przydziału i konieczność ręcznej obsługi.
+Starsze `category` i `team_id` pozostają aliasami pierwszej kategorii i głównego zespołu.
+Historyczne wyniki pojedynczej klasyfikacji są nadal czytelne i możliwe do zatwierdzenia.
 
 ## Automatyzacja i kontrola konsultanta
 
-Automatyczny triage jest domyślnie wyłączony. Po włączeniu stosuje kategorię,
-priorytet i zespół wyłącznie dla ukończonej analizy OpenAI, gdy:
+Domyślnie wyłączone są zarówno `automation_enabled` (automatyczne uruchamianie),
+jak i `auto_route` (stosowanie rekomendacji). Domyślny tryb kolejki to mock.
+n8n wywołuje analizę, rozgałęzienie routing/eskalacja i zakończenie zadania.
+Backend ponownie sprawdza każdą decyzję. Routing stosuje kategorie,
+priorytet i zespoły wyłącznie dla ukończonej analizy, gdy:
 
-- zespół jest aktywny, a wynik cytuje przekazane źródło;
+- wszystkie wskazane zespoły są aktywne, a wynik cytuje przekazane źródło;
 - pewność osiąga skonfigurowany próg (domyślnie 0,9, minimum 0,8);
-- model nie wymaga konsultanta, a kategoria nie dotyczy bezpieczeństwa ani dostępu;
+- model nie wymaga konsultanta, a żadna kategoria nie dotyczy bezpieczeństwa ani dostępu;
 - zgłoszenie, prompt i wersje źródeł są nadal aktualne.
 
-Pozostałe ukończone wyniki OpenAI eskalują zgłoszenie do konsultanta. Nie zmieniają
-wtedy jego priorytetu, kategorii ani zespołu. Ręczne zatwierdzenie może zastosować
+Pozostałe wyniki kolejki (w tym błędy API i przekroczenie budżetu) eskalują zgłoszenie
+do konsultanta. Nie stosują niepewnej klasyfikacji, priorytetu ani zespołów z rekomendacji.
+Jeśli nie ma przydziału, n8n kieruje eskalację do aktywnego Service Desk L1, o ile istnieje.
+Wyłączenie `auto_route` nadal pozwala na automatyczną analizę, ale wymusza konsultanta.
+Ręczne zatwierdzenie może zastosować
 triage, ale nie usuwa automatycznie eskalacji — zamyka ją konsultant.
 Pewność jest deklaracją modelu; nie jest skalibrowanym prawdopodobieństwem.
 Nie wykrywamy wszystkich fałszywych diagnoz ani sprzeczności ze źródłami.
+Mock w workflow może demonstrować routing; jest oznaczony w każdej analizie i historii,
+nie wykonuje OpenAI i nie podnosi rzeczywistych KPI AI. Ręczna analiza mock nadal
+czeka na decyzję konsultanta. Mock jest symulatorem reguł słów kluczowych, bez
+gwarancji trafności i bez dostępu do pliku wzorców ewaluacji.
+
+Automatyzacja obejmuje tylko nowe, nierozwiązane zgłoszenia utworzone po jej włączeniu.
+Nie ma automatycznego backfillu, ponownej analizy po każdej edycji ani zamknięć przez AI.
+Szczegóły uruchomienia: [workflow n8n](../n8n/README.md).
 
 Każda zmiana zgłoszenia podnosi `revision`. Ręczne operacje dashboardu wymagają
 `expected_revision`, a edycja artykułu — `version`. Konflikt zwraca 409.
@@ -63,8 +84,8 @@ jest bezpłatny. Aktualizacja i archiwizacja przebudowują indeks w jednej trans
 usunięcie dokumentu usuwa fragmenty. Historyczna analiza zachowuje użyte fragmenty,
 wersje i cytowania. Usunięcie artykułu nie usuwa historycznych kopii z analiz.
 
-Baza wiedzy, zespoły i firmowe procedury nie są automatycznie wypełniane fikcyjnymi
-danymi. Przykładowe dane istnieją wyłącznie w izolowanych testach.
+Baza wiedzy, zespoły i firmowe procedury zwykłego backendu nie są wypełniane fikcyjnymi
+danymi. Przykładowe dane istnieją w izolowanych testach i osobnej [bazie demo](../demo/README.md).
 
 ## Koszty i odporność
 
@@ -91,12 +112,23 @@ danymi. Przykładowe dane istnieją wyłącznie w izolowanych testach.
   utworzenia analizy w UTC, nie moment ujęcia kosztu na fakturze dostawcy.
 - Restart w trakcie żądania może pozostawić `running` i rezerwację. Nie ponawiamy
   takich żądań automatycznie ani nie zwalniamy niepewnego kosztu. Na tym etapie
-  wymagana jest weryfikacja operatora w bazie i w rozliczeniu dostawcy; brak kolejki
-  zadań i automatycznego uzgadniania rozliczeń. Tę granicę widać w widoku analizy.
+  wymagana jest weryfikacja operatora w bazie i w rozliczeniu dostawcy. Kolejka
+  eskaluje przerwane zadanie, ale nie uzgadnia automatycznie faktury dostawcy.
 
 Budżety i KPI dotyczą **analiz Service Desk**. Dotychczasowy Playground, polecenie
 diagnostyczne i wywołania innych klientów API są poza tym rejestrem.
-Nie ma zadań okresowych, analizy w tle, integracji n8n ani automatycznych retry.
+n8n okresowo odbiera zadania, ale nie ponawia wywołań SDK. Dzierżawa trwa 120 sekund;
+po jej utracie nowy worker wykorzystuje ten sam identyfikator analizy i trwały wynik.
+Przerwany stan `analyzing` bez wyniku również wymaga konsultanta, zamiast ryzykować
+drugie naliczenie. To ochrona przed ponownym wysłaniem z aplikacji, nie gwarancja
+rozliczeń exactly-once po stronie dostawcy.
+
+`POST /tickets` opcjonalnie przyjmuje nagłówek `Idempotency-Key` (UUID). Ten sam klucz
+i wejście zwracają to samo zgłoszenie (201), inne wejście daje 409, a powtórka po
+usunięciu pierwotnego zgłoszenia — 410. Równoczesne powtórki są serializowane blokadą
+PostgreSQL; zgłoszenie i zadanie powstają w jednej transakcji. Dashboard zachowuje
+klucz podczas ponowienia nieudanej wysyłki. Bez nagłówka zachowany jest stary kontrakt
+tworzenia; identyczna treść z różnymi kluczami może opisywać dwa prawidłowe zgłoszenia.
 
 ## KPI i ich definicje
 
@@ -125,6 +157,10 @@ Ponowne otwarcie usuwa bieżącą datę rozwiązania; ponowne zamknięcie zapisu
 Serwer powinien nasłuchiwać na `127.0.0.1`. Middleware weryfikuje klienta loopback
 i Host (`127.0.0.1`, `localhost`, `::1`), odrzuca zapisy z obcych Origin/Sec-Fetch-Site
 i ogranicza treść żądań Service Desk do 256 KiB. Brak CORS dla obcych stron.
+Wyłącznie `/desk/api/automation/*` dopuszcza połączenie z n8n przez
+`host.docker.internal` z nagłówkiem `X-ResolveAI-Token`. Token ma minimum 32 znaki,
+jest porównywany w stałym czasie i nie daje dostępu do dashboardu ani innych API.
+Demo ma osobny token. Nigdzie nie udostępniamy n8n klucza OpenAI.
 Dashboard ma CSP, kod i style z własnego serwera; renderuje treść przez `textContent`.
 Brak zewnętrznych fontów, CDN, frameworków frontendowych i skryptów analitycznych.
 
@@ -153,11 +189,21 @@ Interaktywne schematy są pod `/docs`.
 | `/knowledge`, `/knowledge/{id}` | GET/POST listy, GET/PUT/DELETE artykułu |
 | `/search?q=...` | GET: do trzech pasujących fragmentów |
 | `/tickets` | GET: paginacja i filtry tytułu, statusu, priorytetu, eskalacji |
-| `/tickets/{id}` | GET: zgłoszenie, ostatnie 30 analiz i 50 zdarzeń |
+| `/tickets/{id}` | GET: zgłoszenie, ostatnie 30 analiz, 10 zadań n8n i 50 zdarzeń |
 | `/tickets/{id}/work` | PATCH: ręczna obsługa z `expected_revision` |
 | `/tickets/{id}/analyses` | POST: `{request_id, expected_revision, mock}`; domyślnie mock |
 | `/analyses` | GET: rejestr analiz i kosztów z paginacją |
 | `/analyses/{id}/review` | POST: `{decision: accept/reject, expected_revision, note}` |
+| `/automation/jobs/claim` | POST: odbiór maks. jednego zadania, wymagany token integracji |
+| `/automation/jobs/{uuid}/analyze` | POST: `{lease_token}`, trwałe ID analizy |
+| `/automation/jobs/{uuid}/finish` | POST: `{lease_token, decision: route/escalate}`, ponowna walidacja polityki |
+
+`PATCH /tickets/{id}/work` przyjmuje `categories`, `primary_team_id` i
+`supporting_team_ids` razem z dotychczasowymi polami obsługi. Starsze `category`
+i `team_id` nadal są akceptowane, ale nie mogą przeczyć nowym polom.
+Brakujące lub nieaktywne zespoły, powtórzenia i sprzeczne aliasy dają 422.
+Oryginalny CRUD `/tickets` zachowuje ten sam JSON odpowiedzi; nowe pola są w API dashboardu.
+`category_counts` w KPI liczy kategorię główną, aby nie dublować liczby zgłoszeń.
 
 Operacja generowania zwraca 200 z trwałym stanem (`completed`, `failed`, `running`)
 i metrykami; błąd modelu jest w bezpiecznym `error`. Braki zasobów: 404; walidacja:
@@ -175,6 +221,10 @@ node tests/playground_browser.mjs
 Testy HTTP używają prawdziwego PostgreSQL w tymczasowych bazach, z mockami OpenAI.
 Obejmują klasyfikację, priorytet, routing, RAG, eskalacje, decyzje, konflikty wersji,
 błędy modelu, koszty, timeouty, idempotencję i równoczesną rezerwację budżetu.
+Testy automatyzacji sprawdzają wiele kategorii, role zespołów, obie gałęzie n8n,
+równoczesny odbiór zadania i zgłaszanie tego samego biletu, utratę workera,
+zachowanie kosztu po timeout i pierwszeństwo korekty konsultanta w trakcie analizy.
+`scripts.check_n8n_demo` sprawdza rzeczywisty harmonogram w kontenerze, bez SDK.
 Istniejące testy CRUD nadal sprawdzają 50 równoczesnych zapisów, migracje i restart.
 Przeglądarkowe testy wymagają istniejącego Node z WebSocket oraz Chrome/Edge;
 nie instalują paczek ani przeglądarki. `PLAYGROUND_BROWSER` może wskazać plik Chromium.
