@@ -32,7 +32,7 @@ BANNER = ('<div class="notice" role="alert"><strong>DEMO · FIKCYJNY SERVICE DES
 
 @app.middleware("http")
 async def demo_guard(request, call_next):
-    paid_path = request.url.path == "/playground/generate" or re.fullmatch(r"/desk/api/tickets/[0-9]+/analyses/?", request.url.path)
+    paid_path = request.url.path in {"/playground/generate", "/portal/api/cases"} or re.fullmatch(r"/desk/api/tickets/[0-9]+/analyses/?", request.url.path)
     settings_path = request.url.path.rstrip("/") == "/desk/api/settings"
     if request.method in {"POST", "PUT", "PATCH"} and (paid_path or settings_path):
         content = bytearray()
@@ -48,7 +48,7 @@ async def demo_guard(request, call_next):
         if not isinstance(payload, dict):
             return JSONResponse({"detail": "Expected an object."}, status_code=422)
         unsafe = paid_path and payload.get("mock", True) is not True
-        unsafe = unsafe or (settings_path and (payload.get("live_enabled", False) is not False
+        unsafe = unsafe or (settings_path and (payload.get("live_enabled", False) is not False or payload.get("portal_live_enabled", False) is not False
             or payload.get("automation_mock", True) is not True or payload.get("daily_budget_usd", 0) != 0
             or payload.get("request_cap_usd", 0) != 0))
         if unsafe:
@@ -59,7 +59,7 @@ async def demo_guard(request, call_next):
         payload.update(data_scope="demo", synthetic=True)
         payload["notes"] = "DEMO — wszystkie KPI wyłącznie symulowane, oddzielone od rzeczywistej bazy. " + payload["notes"]
         return JSONResponse(payload, headers={key: value for key, value in response.headers.items() if key.lower() != "content-length"})
-    if response.status_code == 200 and request.url.path.rstrip("/") in {"/desk", "/playground"}:
+    if response.status_code == 200 and request.url.path.rstrip("/") in {"/desk", "/playground", "/portal"}:
         body = b"".join([part async for part in response.body_iterator]).decode("utf-8")
         body = body.replace("<main>", "<main>" + BANNER, 1)
         body = body.replace("<title>", "<title>[DEMO] ", 1)

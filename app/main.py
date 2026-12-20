@@ -18,11 +18,17 @@ from app.playground import ASSETS, router as playground_router
 from app.schemas import Ticket, TicketCreate, TicketUpdate
 from app.services.desk_support import audit, now, touch
 from app.services.automation import enqueue
+from app.portal import ASSETS as PORTAL_ASSETS, router as portal_router
+from app.services import sla
+from app.itsm import router as itsm_router
 
 app = FastAPI()
 app.middleware("http")(local_only)
 app.include_router(desk_router)
 app.include_router(automation_router)
+app.include_router(portal_router)
+app.include_router(itsm_router)
+app.mount("/portal/assets", StaticFiles(directory=PORTAL_ASSETS), name="portal_assets")
 app.mount("/desk/assets", StaticFiles(directory=DESK_ASSETS), name="desk_assets")
 app.include_router(playground_router)
 app.mount("/playground/assets", StaticFiles(directory=ASSETS), name="playground_assets")
@@ -72,6 +78,7 @@ def create_ticket(ticket: TicketCreate, session: DatabaseSession, idempotency_ke
     if idempotency_key is not None:
         session.add(TicketSubmission(key=str(idempotency_key), fingerprint=fingerprint, ticket_id=record.id))
     enqueue(session, record)
+    sla.start(session, record)
     audit(session, "ticket.created", record.id)
     session.commit()
     return Ticket.model_validate(record)

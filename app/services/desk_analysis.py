@@ -55,13 +55,15 @@ def pending_duplicate(session, request, ticket_id):
     return None
 
 
-def run_analysis(session, ticket_id, request, *, defer_routing=False):
+def run_analysis(session, ticket_id, request, *, defer_routing=False, portal=False):
     # One short PostgreSQL lock serializes reservations across processes/workers.
     configuration = settings_record(session, lock=True)
     duplicate = pending_duplicate(session, request, ticket_id)
     if duplicate:
         return duplicate
     settings = SettingsInput.model_validate(configuration.values)
+    if portal and not request.mock and not settings.portal_live_enabled:
+        raise HTTPException(403, "Płatna samoobsługa jest wyłączona.")
     if defer_routing and (not settings.automation_enabled or (not request.mock and settings.automation_mock)):
         raise HTTPException(403, "Automatyzacja lub płatny tryb automatyzacji są wyłączone.")
     ticket = ticket_for_update(session, ticket_id, request.expected_revision)
@@ -72,7 +74,7 @@ def run_analysis(session, ticket_id, request, *, defer_routing=False):
     if len(ticket.description) > 20000:
         raise HTTPException(422, "Treść do analizy przekracza 20 000 znaków.")
     teams = session.scalars(select(Team).where(Team.active.is_(True)).order_by(Team.id)).all()
-    sources = retrieve(session, ticket.title + " " + ticket.description)
+    sources = retrieve(session, ticket.title + " " + ticket.description, employee_only=portal, mode=settings.rag_mode)
     prompt = json.dumps({"ticket": {"title": redact(ticket.title), "description": redact(ticket.description)},
                          "teams": [dict(id=team.id, name=redact(team.name), description=redact(team.description)) for team in teams],
                          "knowledge": sources}, ensure_ascii=False)
@@ -120,6 +122,8 @@ def run_analysis(session, ticket_id, request, *, defer_routing=False):
     try:
         if request.mock:
             recommendation = mock_recommendation(ticket, teams, sources)
+            if portal and sources:
+                recommendation.proposed_response = "[MOCK · materiały samoobsługi]\n\n" + "\n\n".join(source["excerpt"] for source in sources)[:5500]
             metrics = {"model": "mock", "elapsed_ms": 0, "input_tokens": None, "output_tokens": None, "total_tokens": None}
         else:
             generation = generate_response(prompt, instructions=instructions, max_output_tokens=settings.max_output_tokens,
@@ -155,7 +159,7 @@ def run_analysis(session, ticket_id, request, *, defer_routing=False):
     row.status = "completed"
     if ticket is None or ticket.revision != row.ticket_revision or digest(ticket) != row.ticket_hash or config_current.revision != row.config_revision or not sources_current(session, sources):
         row.review = "stale"
-    elif not request.mock and not defer_routing:
+    elif not request.mock and not defer_routing and not portal:
         chosen_team = session.get(Team, recommendation.team_id, populate_existing=True) if recommendation.team_id is not None else None
         needs_human = (chosen_team is None or not chosen_team.active or recommendation.requires_human or recommendation.confidence < settings.confidence_threshold
                        or not recommendation.citations or recommendation.team_id is None

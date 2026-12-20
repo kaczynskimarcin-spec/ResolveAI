@@ -43,6 +43,7 @@ class KnowledgeDocument(Base):
     title: Mapped[str] = mapped_column(String(200))
     content: Mapped[str] = mapped_column(Text)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    employee_visible: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     version: Mapped[int] = mapped_column(Integer, default=1)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -110,3 +111,52 @@ class AutomationJob(Base):
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PortalCase(Base):
+    __tablename__ = "portal_cases"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    owner_hash: Mapped[str] = mapped_column(String(64), index=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id", ondelete="SET NULL"), unique=True)
+    analysis_id: Mapped[str] = mapped_column(String(36), unique=True)
+    state: Mapped[str] = mapped_column(String(20), default="open")
+    mock: Mapped[bool] = mapped_column(Boolean)
+    consultant_involved: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SlaPolicy(Base):
+    __tablename__ = "sla_policies"
+    priority: Mapped[str] = mapped_column(String(10), primary_key=True)
+    response_minutes: Mapped[int] = mapped_column(Integer)
+    resolution_minutes: Mapped[int] = mapped_column(Integer)
+    __table_args__ = (CheckConstraint("response_minutes > 0 AND resolution_minutes >= response_minutes", name="ck_sla_policy_times"),)
+
+
+class SlaClock(Base):
+    __tablename__ = "sla_clocks"
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"), primary_key=True)
+    policy_snapshot: Mapped[dict] = mapped_column(JSONB)
+    response_due: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    resolution_due: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    first_response_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    response_breached_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolution_breached_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class KnowledgeEmbedding(Base):
+    __tablename__ = "knowledge_embeddings"
+    chunk_id: Mapped[int] = mapped_column(ForeignKey("desk_knowledge_chunks.id", ondelete="CASCADE"), primary_key=True)
+    model: Mapped[str] = mapped_column(String(100))
+    dimensions: Mapped[int] = mapped_column(Integer)
+    content_hash: Mapped[str] = mapped_column(String(64))
+    vector: Mapped[list] = mapped_column(JSONB)
+
+
+class EvaluationRun(Base):
+    __tablename__ = "evaluation_runs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    report: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -1,0 +1,129 @@
+"""Portal and SLA integration in disposable PostgreSQL. All SDK calls mocked."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+import json
+import secrets
+import unittest
+from uuid import uuid4
+
+from sqlalchemy import select
+
+import test_desk as fixture
+from app.desk_models import Analysis, AuditEvent, PortalCase, SlaClock, SlaPolicy
+from app.services.desk_support import now
+from app.services.sla import sweep
+
+
+class PortalSlaTests(unittest.TestCase):
+    setUpClass = classmethod(fixture.DeskTests.setUpClass.__func__)
+    stop = classmethod(fixture.DeskTests.stop.__func__)
+    request = classmethod(fixture.DeskTests.request.__func__)
+    settings = fixture.DeskTests.settings
+
+    def setUp(self):
+        fixture.DeskTests.setUp(self)
+        with self.sessions() as session:
+            session.query(SlaPolicy).delete(); session.commit()
+        self.cookie = {"Cookie": "resolveai_employee=" + secrets.token_urlsafe(32)}
+        status, _ = self.request("PUT", f"/desk/api/knowledge/{self.document['id']}",
+            dict(title="VPN", content="VPN: uruchom zatwierdzony klient VPN i sprawdz komunikat.", active=True, employee_visible=True, version=1))
+        self.assertEqual(status, 200)
+        self.request("POST", "/desk/api/teams", {"name": "Service Desk L1"})
+
+    def portal(self, title="VPN polaczenie", key=None, **changes):
+        payload = dict(request_id=key or str(uuid4()), title=title, description="VPN timeout.", mock=True)
+        payload.update(changes)
+        return self.request("POST", "/portal/api/cases", payload, self.cookie)
+
+    def decision(self, case, action):
+        return self.request("POST", f"/portal/api/cases/{case['id']}/{action}", {"expected_revision": case["revision"]}, self.cookie)
+
+    def test_portal_rag_confirmation_is_free_and_not_consultant_work(self):
+        self.settings(sla_enabled=True)
+        status, case = self.portal()
+        self.assertEqual((status, case["state"]), (201, "recommended"))
+        self.assertIn("MOCK", case["answer"])
+        self.assertTrue(case["sources"])
+        status, confirmed = self.decision(case, "confirm")
+        self.assertEqual((status, confirmed["state"], confirmed["ticket_status"]), (200, "confirmed", "resolved"))
+        self.assertEqual(self.decision(case, "confirm")[0], 200)
+        self.generate.assert_not_called()
+        self.assertEqual(self.request("GET", "/desk/api/overview")[1]["analyzed_tickets"], 0)
+        with self.sessions() as session:
+            self.assertIsNotNone(session.get(SlaClock, case["ticket_id"]).first_response_at)
+            self.assertFalse(session.get(PortalCase, case["id"]).consultant_involved)
+
+    def test_ownership_idempotency_validation_and_risk_escalation(self):
+        key = str(uuid4())
+        with ThreadPoolExecutor(max_workers=5) as executor:
+            results = list(executor.map(lambda _: self.portal(key=key), range(5)))
+        self.assertEqual({value[1]["ticket_id"] for value in results}, {results[0][1]["ticket_id"]})
+        self.assertEqual(self.portal("Other", key)[0], 409)
+        case = self.portal("Podejrzane MFA VPN")[1]
+        self.assertEqual(case["state"], "escalated")
+        self.assertIsNone(case["answer"])
+        self.assertEqual(self.decision(case, "confirm")[0], 409)
+        self.assertEqual(self.decision(case, "escalate")[0], 200)
+        self.assertEqual(self.request("GET", f"/portal/api/cases/{case['id']}", headers={"Cookie":"resolveai_employee="+secrets.token_urlsafe(32)})[0],404)
+        self.assertEqual(self.request("GET", "/portal/api/cases")[0], 401)
+        self.assertEqual(self.portal(title=" ")[0], 422)
+        self.assertEqual(self.portal(mock=False)[0], 403)
+        self.generate.assert_not_called()
+        with self.sessions() as session:
+            self.assertEqual(len(session.scalars(select(Analysis)).all()), 2)
+
+    def test_employee_cannot_use_operator_only_or_stale_knowledge(self):
+        case = self.portal()[1]
+        self.request("PUT", f"/desk/api/knowledge/{self.document['id']}", dict(title="VPN", content="Internal VPN secret procedure", active=True, employee_visible=False, version=2))
+        self.assertEqual(self.decision(case, "confirm")[0], 409)
+        viewed = self.request("GET", f"/portal/api/cases/{case['id']}", headers=self.cookie)[1]
+        self.assertIsNone(viewed["answer"])
+        self.assertEqual(viewed["sources"], [])
+        self.assertEqual(self.portal()[1]["state"], "escalated")
+
+    def test_unresolved_escalates_once_and_correction_wins(self):
+        case = self.portal()[1]
+        self.assertEqual(self.decision(case, "escalate")[0], 200)
+        self.assertEqual(self.decision(case, "escalate")[0], 200)
+        self.assertEqual(self.decision(case, "confirm")[0], 409)
+        other = self.portal()[1]
+        self.request("PATCH", f"/tickets/{other['ticket_id']}", {"title":"Manual correction"})
+        self.assertEqual(self.decision(other, "confirm")[0], 409)
+        with self.sessions() as session:
+            self.assertEqual(len(session.scalars(select(AuditEvent).where(AuditEvent.ticket_id==case['ticket_id'],AuditEvent.action=='portal.escalated')).all()),1)
+
+    def test_sla_snapshots_monitoring_idempotent_escalation_and_off_switch(self):
+        config = self.request("GET", "/desk/api/sla")[1]
+        payload = dict(revision=config["revision"], enabled=True, policies=config["policies"])
+        self.assertEqual(self.request("PUT", "/desk/api/sla", payload)[0], 200)
+        ticket = self.request("POST", "/tickets", {"title":"SLA test", "description":"Details"})[1]
+        with self.sessions() as session:
+            clock = session.get(SlaClock, ticket["id"])
+            self.assertEqual(clock.policy_snapshot["response_minutes"],60)
+            clock.response_due = now()-timedelta(minutes=1)
+            clock.resolution_due = now()-timedelta(seconds=30)
+            session.commit()
+        self.assertEqual(self.request("POST", "/desk/api/sla/sweep")[1]["processed"],1)
+        self.assertEqual(self.request("POST", "/desk/api/sla/sweep")[1]["processed"],0)
+        detail = self.request("GET", f"/desk/api/tickets/{ticket['id']}")[1]
+        self.assertTrue(detail["sla"]["resolution_breached"])
+        self.assertTrue(detail["ticket"]["escalated"])
+        self.assertEqual(sum(event["action"]=="sla.breached" for event in detail["audit"]),2)
+        self.settings(sla_enabled=False)
+        later = self.request("POST", "/tickets", {"title":"No SLA", "description":"Details"})[1]
+        self.assertIsNone(self.request("GET",f"/desk/api/tickets/{later['id']}")[1]["sla"])
+        payload["policies"][0]["resolution_minutes"]=0
+        self.assertEqual(self.request("PUT","/desk/api/sla",payload)[0],422)
+
+    def test_response_recording_and_policy_change_do_not_reset_deadlines(self):
+        self.settings(sla_enabled=True)
+        ticket=self.request("POST","/tickets",dict(title="Response",description="Details"))[1]
+        detail=self.request("GET",f"/desk/api/tickets/{ticket['id']}")[1]
+        from app.services.sla import record_response
+        from app.models import TicketRecord
+        with self.sessions() as session:
+            record_response(session,session.get(TicketRecord,ticket['id'])); session.commit()
+        self.settings(sla_enabled=True)
+        after=self.request("GET",f"/desk/api/tickets/{ticket['id']}")[1]
+        self.assertEqual(detail['sla']['resolution_due'],after['sla']['resolution_due'])
+        self.assertIsNotNone(after['sla']['first_response_at'])

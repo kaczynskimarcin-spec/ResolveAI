@@ -1,0 +1,187 @@
+"""Local employee portal. Browser capability is isolated from operator APIs, not SSO."""
+from datetime import timedelta
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import secrets
+from typing import Annotated
+from uuid import NAMESPACE_URL, UUID, uuid5
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import FileResponse
+from pydantic import Field, StrictBool, StrictInt
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+
+from app.database import get_session
+from app.desk_models import Analysis, KnowledgeDocument, PortalCase, SlaClock, TicketWork
+from app.desk_schemas import AIRecommendation, AnalysisRequest, SettingsInput, StrictModel
+from app.models import TicketRecord
+from app.services.desk_analysis import run_analysis, ticket_for_update
+from app.services.desk_support import audit, digest, now, settings_record, sources_current, touch, work_record
+from app.services import sla
+
+router = APIRouter(prefix="/portal", tags=["employee-portal"])
+DB = Annotated[Session, Depends(get_session)]
+COOKIE = "resolveai_employee"
+ASSETS = Path(__file__).parent / "static" / "portal"
+CSP = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+
+
+class Submission(StrictModel):
+    request_id: UUID
+    title: str = Field(min_length=1, max_length=100)
+    description: str = Field(min_length=1, max_length=20000)
+    mock: StrictBool = True
+
+
+class Decision(StrictModel):
+    expected_revision: StrictInt = Field(ge=1)
+    note: str = Field(default="", max_length=2000)
+
+
+def owner(request):
+    token = request.cookies.get(COOKIE, "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
+        raise HTTPException(401, "Rozpocznij sesję portalu w tej przeglądarce.")
+    return sha256(token.encode()).hexdigest()
+
+
+@router.get("", include_in_schema=False)
+def page():
+    return FileResponse(ASSETS / "index.html", headers={"Content-Security-Policy": CSP})
+
+
+@router.post("/api/session")
+def start_session(request: Request, response: Response):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", request.cookies.get(COOKIE, "")):
+        response.set_cookie(COOKIE, secrets.token_urlsafe(32), httponly=True, samesite="strict", path="/portal", max_age=86400)
+    return {"ready": True, "edition": "local-portfolio", "authentication": "browser-capability"}
+
+
+def owned(session, case_id, request):
+    case = session.get(PortalCase, str(case_id))
+    if case is None or case.owner_hash != owner(request): raise HTTPException(404, "Sprawa nie istnieje w tej sesji.")
+    return case
+
+
+def safe_result(session, case, ticket):
+    row = session.get(Analysis, case.analysis_id, populate_existing=True)
+    if row is None or row.status != "completed" or row.review not in {"pending", "employee_confirmed"} or not row.result:
+        return None
+    settings = settings_record(session)
+    value = SettingsInput.model_validate(settings.values)
+    rec = AIRecommendation.model_validate(row.result)
+    work = session.get(TicketWork, ticket.id)
+    visible = all((doc := session.get(KnowledgeDocument, source["document_id"], populate_existing=True)) is not None and doc.employee_visible for source in row.sources)
+    if (row.config_revision != settings.revision or (case.state != "confirmed" and (row.ticket_revision != ticket.revision or row.ticket_hash != digest(ticket)))
+        or not visible or not sources_current(session, row.sources) or rec.requires_human
+        or set(rec.categories) & {"security", "access"} or rec.confidence < value.confidence_threshold
+        or not rec.citations or not rec.proposed_response or (work and work.escalated)): return None
+    return row
+
+
+def case_view(session, case):
+    ticket = session.get(TicketRecord, case.ticket_id) if case.ticket_id else None
+    if ticket is None: return dict(id=case.id, state="unavailable", mock=case.mock)
+    row = session.get(Analysis, case.analysis_id)
+    safe = safe_result(session, case, ticket) if case.state in {"open", "confirmed"} else None
+    state = case.state
+    if state == "open":
+        state = "recommended" if safe else "processing" if row is None or row.status == "running" else "handoff_required"
+    return dict(id=case.id, ticket_id=ticket.id, title=ticket.title, description=ticket.description, revision=ticket.revision,
+        state=state, ticket_status=ticket.status, mock=case.mock,
+        answer=safe.result["proposed_response"] if safe else None,
+        sources=[{key: source[key] for key in ("title", "excerpt", "version")} for source in safe.sources] if safe else [],
+        sla=sla.view(session.get(SlaClock, ticket.id), ticket))
+
+
+@router.get("/api/cases")
+def cases(request: Request, session: DB):
+    return [case_view(session, case) for case in session.scalars(select(PortalCase).where(PortalCase.owner_hash == owner(request)).order_by(PortalCase.created_at.desc()).limit(50))]
+
+
+@router.get("/api/cases/{case_id}")
+def detail(case_id: UUID, request: Request, session: DB):
+    return case_view(session, owned(session, case_id, request))
+
+
+@router.post("/api/cases", status_code=201)
+def submit(payload: Submission, request: Request, session: DB):
+    identity = owner(request)
+    settings = SettingsInput.model_validate(settings_record(session, lock=True).values)
+    if not payload.title.strip() or not payload.description.strip(): raise HTTPException(422, "Podaj tytuł i opis.")
+    if not payload.mock and (not settings.portal_live_enabled or not settings.live_enabled): raise HTTPException(403, "Płatna samoobsługa jest wyłączona.")
+    fingerprint = sha256(json.dumps(payload.model_dump(exclude={"request_id"}), sort_keys=True).encode()).hexdigest()
+    session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": "portal:" + str(payload.request_id)})
+    case = session.get(PortalCase, str(payload.request_id))
+    if case:
+        if case.owner_hash != identity: raise HTTPException(404, "Sprawa nie istnieje w tej sesji.")
+        if case.fingerprint != fingerprint: raise HTTPException(409, "Identyfikator wysyłki ma inne dane.")
+        return case_view(session, case)
+    ticket = TicketRecord(title=payload.title, description=payload.description)
+    session.add(ticket); session.flush()
+    case = PortalCase(id=str(payload.request_id), owner_hash=identity, fingerprint=fingerprint, ticket_id=ticket.id,
+        analysis_id=str(uuid5(NAMESPACE_URL, "resolveai:portal:" + str(payload.request_id))), state="open", mock=payload.mock, consultant_involved=False)
+    session.add(case); sla.start(session, ticket)
+    audit(session, "portal.submitted", ticket.id, actor="employee", case_id=case.id, mock=case.mock)
+    session.commit()
+    try:
+        run_analysis(session, ticket.id, AnalysisRequest(request_id=case.analysis_id, expected_revision=ticket.revision, mock=case.mock), portal=True)
+    except HTTPException:
+        session.rollback()  # No SDK retry; a durable case remains available for escalation.
+    settings_record(session, lock=True)
+    ticket = ticket_for_update(session, case.ticket_id)
+    if case.state == "open" and ticket.status != "resolved":
+        if safe_result(session, case, ticket): sla.record_response(session, ticket, actor="portal-recommendation")
+        else: handoff(session, case, ticket, "Brak bezpiecznej rekomendacji samoobsługi.")
+    session.commit()
+    return case_view(session, case)
+
+
+def handoff(session, case, ticket, reason):
+    if case.state == "escalated": return
+    sla.escalate(session, ticket, reason, actor="portal-policy")
+    case.state = "escalated"
+    row = session.get(Analysis, case.analysis_id)
+    if row and row.review == "pending": row.ticket_revision = ticket.revision
+    audit(session, "portal.escalated", ticket.id, actor="employee", reason=reason[:2000], mock=case.mock)
+
+
+@router.post("/api/cases/{case_id}/{decision}")
+def decide(case_id: UUID, decision: str, payload: Decision, request: Request, session: DB):
+    case = owned(session, case_id, request)
+    if decision not in {"confirm", "escalate"}: raise HTTPException(404, "Nieznana operacja.")
+    settings_record(session, lock=True)
+    if case.ticket_id is None: raise HTTPException(410, "Zgłoszenie zostało usunięte.")
+    ticket = ticket_for_update(session, case.ticket_id)
+    case = session.get(PortalCase, case.id, populate_existing=True, with_for_update=True)
+    if (decision == "confirm" and case.state == "confirmed") or (decision == "escalate" and case.state == "escalated"):
+        return case_view(session, case)
+    if ticket.revision != payload.expected_revision: raise HTTPException(409, "Zgłoszenie zmieniono. Odśwież sprawę.")
+    if decision == "confirm":
+        row = safe_result(session, case, ticket)
+        if case.state != "open" or ticket.status == "resolved" or row is None:
+            raise HTTPException(409, "Rekomendacja wymaga konsultanta lub jest nieaktualna.")
+        case.state, case.confirmed_at = "confirmed", now()
+        ticket.status = "resolved"; touch(ticket)
+        row.review = "employee_confirmed"
+        audit(session, "portal.confirmed", ticket.id, actor="employee", mock=case.mock, consultant_involved=case.consultant_involved)
+    else:
+        if case.state == "confirmed" or ticket.status == "resolved": raise HTTPException(409, "Sprawa jest już zakończona.")
+        handoff(session, case, ticket, payload.note.strip() or "Pracownik nie rozwiązał problemu.")
+    session.commit()
+    return case_view(session, case)
+
+
+def recover(session):
+    """n8n recovery after a stopped HTTP worker; never retries the SDK."""
+    settings_record(session, lock=True)
+    ids = session.scalars(select(PortalCase.id).where(PortalCase.state == "open", PortalCase.created_at < now() - timedelta(minutes=2)).limit(50)).all()
+    for case_id in ids:
+        case = session.get(PortalCase, case_id)
+        ticket = session.get(TicketRecord, case.ticket_id, with_for_update=True) if case.ticket_id else None
+        if ticket and ticket.status != "resolved" and not safe_result(session, case, ticket):
+            handoff(session, case, ticket, "Przerwana lub nieaktualna samoobsługa; bez ponawiania API.")
+    session.commit()

@@ -208,14 +208,14 @@ $("search-form").onsubmit = event => { event.preventDefault(); operate(async () 
 async function loadSettings() {
   state.settings = await api("/desk/api/settings"); await loadTeams();
   const f = $("settings-form").elements;
-  for (const [name, value] of Object.entries(state.settings)) if (name !== "revision") { if (typeof value === "boolean") f[name].checked = value; else f[name].value = value; }
+  for (const [name, value] of Object.entries(state.settings)) if (name !== "revision" && f[name]) { if (typeof value === "boolean") f[name].checked = value; else f[name].value = value; }
   $("settings-revision").textContent = `Wersja ${state.settings.revision}`;
   $("team-list").replaceChildren(...state.teams.map(team => {
     const form = el("form", { class: "team-editor" }, el("div", { class: "form-grid" }, el("label", {}, "Nazwa", el("input", { name: "name", required: true, maxLength: 100, value: team.name })), el("label", {}, "Zakres odpowiedzialności", el("input", { name: "description", maxLength: 2000, value: team.description }))), el("label", { class: "check" }, el("input", { name: "active", type: "checkbox", checked: team.active }), "Aktywny"), el("button", { class: "secondary" }, "Zapisz zespół"));
     form.onsubmit = event => { event.preventDefault(); operate(async () => { await api(`/desk/api/teams/${team.id}`, "PUT", { name: form.elements.name.value, description: form.elements.description.value, active: form.elements.active.checked }); await loadSettings(); notice("Zapisano zespół."); }); }; return form;
   }));
 }
-$("settings-form").onsubmit = event => { event.preventDefault(); operate(async () => { const f = event.target.elements; const body = { revision: state.settings.revision }; for (const [key, old] of Object.entries(state.settings)) if (key !== "revision") body[key] = typeof old === "boolean" ? f[key].checked : typeof old === "number" ? Number(f[key].value) : f[key].value; state.settings = await api("/desk/api/settings", "PUT", body); await loadSettings(); notice("Zapisano ustawienia. Wcześniejsze analizy wymagają ponownego sprawdzenia aktualności."); }); };
+$("settings-form").onsubmit = event => { event.preventDefault(); operate(async () => { const f = event.target.elements; const body = { revision: state.settings.revision }; for (const [key, old] of Object.entries(state.settings)) if (key !== "revision") body[key] = !f[key] ? old : typeof old === "boolean" ? f[key].checked : typeof old === "number" ? Number(f[key].value) : f[key].value; state.settings = await api("/desk/api/settings", "PUT", body); await loadSettings(); notice("Zapisano ustawienia. Wcześniejsze analizy wymagają ponownego sprawdzenia aktualności."); }); };
 $("team-form").onsubmit = event => { event.preventDefault(); operate(async () => { await api("/desk/api/teams", "POST", { name: event.target.elements.name.value, description: event.target.elements.description.value, active: true }); event.target.reset(); await loadSettings(); notice("Dodano zespół."); }); };
 operate(async () => { await loadTeams(); await loadOverview(); });
 setInterval(() => {

@@ -16,7 +16,7 @@ async def local_only(request, call_next):
         supplied = urlsplit(origin) if origin else None
         if request.headers.get("sec-fetch-site") == "cross-site" or (supplied and (supplied.scheme, supplied.netloc) != (expected.scheme, expected.netloc)):
             return JSONResponse({"detail": "Cross-origin writes are not allowed."}, status_code=403)
-        if request.url.path.startswith("/desk/api"):
+        if request.url.path.startswith(("/desk/api", "/portal/api")):
             # Read at most 256 KiB, including chunked bodies with no Content-Length.
             body = bytearray()
             async for chunk in request.stream():
@@ -27,6 +27,6 @@ async def local_only(request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
-    if request.url.path.startswith("/desk"):
+    if request.url.path.startswith(("/desk", "/portal")):
         response.headers["Cache-Control"] = "no-store"
     return response

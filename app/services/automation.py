@@ -34,6 +34,11 @@ def job_view(job):
 
 
 def claim(session):
+    # Maintenance runs even when AI automation is switched off. Neither path invokes the SDK.
+    from app.services.sla import sweep
+    from app.portal import recover
+    sweep(session)
+    recover(session)
     configuration = settings_record(session, lock=True)
     if not SettingsInput.model_validate(configuration.values).automation_enabled:
         session.commit(); return []

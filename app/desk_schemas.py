@@ -17,6 +17,9 @@ class SettingsInput(StrictModel):
     auto_route: StrictBool = False
     automation_enabled: StrictBool = False
     automation_mock: StrictBool = True
+    portal_live_enabled: StrictBool = False
+    sla_enabled: StrictBool = False
+    rag_mode: Literal["text", "hybrid_demo"] = "text"
     confidence_threshold: float = Field(default=0.9, ge=0.8, le=1)
     max_output_tokens: StrictInt = Field(default=1200, ge=256, le=4096)
     daily_budget_usd: float = Field(default=1, ge=0, le=100)
@@ -39,6 +42,7 @@ class DocumentInput(StrictModel):
     title: str = Field(min_length=1, max_length=200)
     content: str = Field(min_length=1, max_length=50000)
     active: StrictBool = True
+    employee_visible: StrictBool = False
 
     @field_validator("title", "content")
     @classmethod
@@ -114,3 +118,4 @@ class WorkUpdate(RoutingFields):
     escalation_reason: str = Field(default="", max_length=2000)
     add_handling_minutes: float = Field(default=0, ge=0, le=480)
     note: str = Field(min_length=1, max_length=2000)
+    record_response: StrictBool = False

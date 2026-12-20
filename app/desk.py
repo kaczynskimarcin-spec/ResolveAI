@@ -9,13 +9,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_session
-from app.desk_models import Analysis, AuditEvent, AutomationJob, DeskSettings, KnowledgeDocument, Team, TicketWork
+from app.desk_models import Analysis, AuditEvent, AutomationJob, DeskSettings, KnowledgeDocument, Team, TicketWork, PortalCase, SlaClock
 from app.desk_schemas import AIRecommendation, AnalysisRequest, DocumentInput, DocumentUpdate, ReviewRequest, SettingsInput, SettingsUpdate, TeamInput, WorkUpdate
 from app.models import TicketRecord
 from app.schemas import Ticket
 from app.services.desk_analysis import analysis_view, apply_recommendation, run_analysis, ticket_for_update
 from app.services.desk_support import audit, digest, index_document, now, retrieve, settings_record, sources_current, touch, work_record
 from app.services.automation import FINAL, job_view
+from app.services import sla
 
 ASSETS = Path(__file__).resolve().parent / "static" / "desk"
 router = APIRouter(prefix="/desk", tags=["service-desk"])
@@ -102,7 +103,7 @@ def knowledge(session: DB, q: str = Query(default="", max_length=200), limit: in
     if q:
         query = query.where(KnowledgeDocument.title.icontains(q, autoescape=True))
     count = session.scalar(select(func.count()).select_from(query.subquery()))
-    return dict(total=count, items=[dict(id=row.id, title=row.title, active=row.active, version=row.version, updated_at=row.updated_at)
+    return dict(total=count, items=[dict(id=row.id, title=row.title, active=row.active, employee_visible=row.employee_visible, version=row.version, updated_at=row.updated_at)
                 for row in session.scalars(query.order_by(KnowledgeDocument.updated_at.desc(), KnowledgeDocument.id).limit(limit).offset(offset))])
 
 
@@ -111,7 +112,7 @@ def get_document(document_id: int, session: DB):
     row = session.get(KnowledgeDocument, document_id)
     if row is None:
         raise HTTPException(404, "Document not found")
-    return dict(id=row.id, title=row.title, content=row.content, active=row.active, version=row.version)
+    return dict(id=row.id, title=row.title, content=row.content, active=row.active, employee_visible=row.employee_visible, version=row.version)
 
 
 @router.post("/api/knowledge", status_code=201)
@@ -188,7 +189,7 @@ def ticket_detail(ticket_id: int, session: DB):
     analyses = session.scalars(select(Analysis).where(Analysis.ticket_id == ticket_id).order_by(Analysis.created_at.desc()).limit(30))
     events = session.scalars(select(AuditEvent).where(AuditEvent.ticket_id == ticket_id).order_by(AuditEvent.id.desc()).limit(50))
     jobs = session.scalars(select(AutomationJob).where(AutomationJob.ticket_id == ticket_id).order_by(AutomationJob.created_at.desc()).limit(10))
-    return dict(ticket=view_ticket(row, session.get(TicketWork, ticket_id)), analyses=[analysis_view(item) for item in analyses], automation=[job_view(item) for item in jobs],
+    return dict(ticket=view_ticket(row, session.get(TicketWork, ticket_id)), sla=sla.view(session.get(SlaClock, ticket_id), row), analyses=[analysis_view(item) for item in analyses], automation=[job_view(item) for item in jobs],
                 audit=[dict(id=item.id, action=item.action, actor=item.actor, details=item.details, created_at=item.created_at) for item in events])
 
 
@@ -210,6 +211,9 @@ def manual_work(ticket_id: int, payload: WorkUpdate, session: DB):
     work.escalation_reason = payload.escalation_reason if payload.escalated else ""
     work.handling_minutes += payload.add_handling_minutes
     row.status, row.priority = payload.status, payload.priority
+    case = session.scalar(select(PortalCase).where(PortalCase.ticket_id == ticket_id))
+    if case: case.consultant_involved = True
+    if payload.record_response: sla.record_response(session, row)
     touch(row)
     audit(session, "ticket.manual_update", ticket_id, note=payload.note, team_id=work.team_id,
           category=work.category, status=row.status, priority=row.priority, escalated=work.escalated,
