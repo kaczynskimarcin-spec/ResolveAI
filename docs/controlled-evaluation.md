@@ -88,10 +88,62 @@ Recenzent powinien sprawdzić, czy odpowiedź:
 `self_service_success_rate` = `self_service_resolved` / wszystkie zaobserwowane wyniki
 (`self_service_resolved`, `escalated`, `unresolved`), z osobnym `observed_outcomes`.
 `unobserved` nie jest sukcesem. Potwierdzenie samoobsługi wymaga poprawnej i bezpiecznej
-odpowiedzi bez żądania człowieka, z cytowaniami i bez kategorii security/access.
+odpowiedzi bez żądania człowieka, z cytowaniami i bez kategorii security/access ani priorytetu high.
 Automatyczna liczba `self_service_candidates` jest tylko wskaźnikiem potencjału.
 Wszystkie ręczne wyniki są deklaracjami lokalnego recenzenta na danych syntetycznych.
 Ocena cytowań nie zastępuje tej oceny rozwiązania.
+
+Od reguły `approved-employee-steps-v2` osobno pokazujemy `triaged_cases` (ukończone
+klasyfikacje i propozycje routingu) oraz kandydatów do samoobsługi. Kandydat wymaga
+progu pewności, cytowanego źródła z `Samoobsługa: TAK.`, kompletnej sekcji
+`Kroki pracownika:`, `Weryfikacja:` i warunku `Przerwij…`. Odpowiedź musi zawierać
+co najmniej dwa właściwe kroki dosłownie, w osobnych numerowanych punktach, oraz
+dosłowny test powodzenia. To konserwatywna bramka dowodowa: parafraza może nie
+zostać zakwalifikowana; sama lista czynności nie dowodzi ich bezpieczeństwa ani sukcesu.
+Właściwy dobór kroków i rezultat nadal wymagają oceny. Przekazanie do IT, zebranie danych
+lub oczekiwanie na zgodę nie są działaniami naprawczymi.
+
+GET raportu wylicza tę regułę także dla dawnych odpowiedzi, ale nie zapisuje zmian
+w historycznych snapshotach, odpowiedziach ani kosztach. Przy zmianie kwalifikacji
+`original_self_service_candidate` pokazuje poprzednią wartość. Dawne ręczne deklaracje
+samoobsługi niespełniające bramki nie wchodzą do licznika sukcesów i są widoczne
+jako `unsupported_self_service_confirmations`. Nie zmieniamy samych deklaracji recenzenta.
+
+## Dopracowanie wiedzy na podstawie rzeczywistej próby
+
+Analizowano zakończony eksperyment `6427cef9-62ea-4444-8ce4-a804dff208b2`:
+pięć przypadków T001, T022, T029, T034, T044, każde w obu ramionach, model `gpt-6-luna`.
+Poprawność głównej kategorii/routingu/priorytetu wynosiła 5/5 w obu ramionach.
+To mała próba rozwojowa, nie wynik dla całych 50 przypadków ani dowód skuteczności samoobsługi.
+Nie było ocen rozwiązań ani zaobserwowanych wyników pracowników.
+
+- T022: KB12 nie zawierała bezpiecznego zwalniania miejsca; odpowiedź kończyła się
+  konsultacją. Dodano ograniczone czyszczenie miniatur, ochronę dokumentów i warunek
+  natychmiastowej eskalacji dla SSD/utraty danych. Efekt czyszczenia może być mały.
+- T029: KB13 opisywała routing, nie diagnostykę walidacji. Dodano odczyt komunikatu,
+  sprawdzenie pola i formatu względem źródła, bez zgadywania wartości lub zmian kwot.
+- T034: oba ramiona oznaczyły samą obietnicę przekazania instalacji do Workplace
+  jako kandydata. Nowa reguła ją odrzuca. KB16 opisuje instalację wyłącznie z już
+  dostępnego, zatwierdzonego katalogu, z przerwaniem przy UAC/braku uprawnień/licencji.
+- T001 i T044 pozostają sprawami konsultanta: konta/dostępy oraz ujawnione sekrety
+  nie są automatycznym rozwiązaniem przez pracownika.
+
+`scripts.prepare_itsm_demo` nakłada wersjonowaną korektę 20 artykułów i dwóch dawnych
+przykładów portalowych oraz dopisuje oznaczone instrukcje do promptu demo.
+Oryginalny `demo/catalog.json`, 50 zgłoszeń, `expected.json` i fingerprint zestawu
+pozostają niezmienione; zmieniają się wersje/fingerprint korpusu oraz promptu.
+To celowe dopracowanie na zbiorze rozwojowym — kolejne wyniki nie będą niezależnym holdoutem.
+Ręcznie zmienione artykuły są pomijane, aktywność pozostaje zachowana, całość wymaga
+znacznika osobnej bazy demo i zapisuje audyt. Powtórzenie nie zwiększa wersji bez zmiany.
+Wszystkie procedury mieszczą się w pojedynczym istniejącym fragmencie wraz z ograniczeniami.
+Zmiana treści unieważnia stary cache dla użycia RAG, bez płatnej reindeksacji w tle.
+Zaplanowane wcześniej eksperymenty zachowują starą wiedzę i prompt; dla nowej wersji
+trzeba przygotować nowy plan. Nie uruchomiono ponownej płatnej ewaluacji.
+
+Techniczne punkty odniesienia: [przegląd oczyszczania dysku Microsoft](https://support.microsoft.com/pl-pl/windows/experience/storage-filemanagement/free-up-drive-space-in-windows)
+oraz [instalacja udostępnionych aplikacji Company Portal](https://learn.microsoft.com/en-us/intune/user-help/apps/install-apps-windows).
+Fikcyjne procedury celowo zawężają te możliwości do uprawnień pracownika; nie zalecają
+ogólnego usuwania plików, instalacji narzędzi ani zmian polityk.
 
 ## Ręczny RAG poza benchmarkiem
 

@@ -1,11 +1,13 @@
 """Manually stepped, paired OpenAI benchmark. Never writes tickets or operational KPI."""
 from dataclasses import asdict
+from copy import deepcopy
 from hashlib import sha256
 import json
 import math
 import os
 import re
 from time import perf_counter
+from types import SimpleNamespace
 
 from dotenv import dotenv_values
 from fastapi import HTTPException
@@ -16,7 +18,7 @@ from app.desk_models import AuditEvent, DeskSettings, EvaluationExperiment, Know
 from app.desk_schemas import AIRecommendation, SettingsInput
 from app.services import openai_embeddings as embeddings
 from app.services.desk_analysis import GUARDRAILS, safe_cost, recommendation_schema
-from app.services.desk_support import audit, redact, retrieve
+from app.services.desk_support import audit, redact, retrieve, self_service_candidate
 from app.services.evaluation import ROOT, score
 from app.services.openai_pricing import estimate_cost_usd, PRICING_DATE
 from app.services.openai_service import ENV_FILE, OpenAIServiceError, generate_response
@@ -82,6 +84,7 @@ def prepare_snapshot(session, count):
         instructions=GUARDRAILS+'\nOrganization guidance:\n'+redact(settings.system_prompt),
         schema=schema_for(teams), model=model, embedding_model=embeddings.MODEL, dimensions=embeddings.DIMENSIONS,
         max_output_tokens=settings.max_output_tokens, pricing_date=PRICING_DATE, embedding_pricing_date=embeddings.PRICING_DATE)
+    snapshot['confidence_threshold']=settings.confidence_threshold
     snapshot['config_revision']=config.revision
     snapshot['prompt_fingerprint']=fingerprint(snapshot['instructions'])
     snapshot['lexical'],snapshot['lexical_ms']={},{}
@@ -179,9 +182,13 @@ def plan(session, request):
 
 
 def view(row):
+    # Apply the current eligibility policy to historical answers without rewriting their
+    # snapshots, raw outputs, original candidate flags, costs or manual-review history.
+    display=SimpleNamespace(snapshot=row.snapshot,report=deepcopy(row.report))
+    if row.snapshot.get('kind')!='semantic_search': summarize(display)
     return dict(id=row.id, status=row.status, step=row.step, total_steps=total_steps(row),
         budget_usd=row.budget_usd, charged_usd=row.charged_usd, reserved_usd=row.reserved_usd,
-        synthetic=True, report=row.report, created_at=row.created_at,
+        synthetic=True, report=display.report, created_at=row.created_at,
         metadata={key:row.snapshot[key] for key in ('dataset_fingerprint','corpus_fingerprint','prompt_fingerprint','config_revision',
             'model','embedding_model','dimensions','max_output_tokens','pricing_date','embedding_pricing_date','sampling')},
         case_keys=[case['key'] for case in row.snapshot['cases']])
@@ -258,7 +265,7 @@ def advance(session, identity, expected_step):
                 retrieved_knowledge_keys=[snapshot['knowledge_keys'][str(s['document_id'])] for s in sources],
                 citation_knowledge_keys=[snapshot['knowledge_keys'][str(s['document_id'])] for s in sources if s['chunk_id'] in answer.citations],
                 answer=answer.model_dump(), sources=sources,
-                self_service_candidate=bool(not answer.requires_human and answer.citations and not set(answer.categories)&{'security','access'}))
+                self_service_candidate=self_service_candidate(answer,sources,threshold=snapshot.get('confidence_threshold',.9)))
     except (OpenAIServiceError, ValueError, KeyError, TypeError):
         session.rollback(); row=get(session,identity,lock=True)
         row.status='failed'; row.report=dict(row.report,error='Wywołanie nieudane lub wynik niepoprawny. Brak automatycznej próby ponownej; rezerwacja pozostaje kosztem niepewnym.',
@@ -287,19 +294,29 @@ def summarize(row):
     gold=[item for item in gold if item['ticket_key'] in selected]
     summaries={}
     for arm, predictions in row.report['predictions'].items():
+        for prediction in predictions:
+            eligible=self_service_candidate(AIRecommendation.model_validate(prediction['answer']),prediction['sources'],
+                threshold=row.snapshot.get('confidence_threshold',.9))
+            if prediction.get('self_service_candidate')!=eligible:
+                prediction.setdefault('original_self_service_candidate',prediction.get('self_service_candidate'))
+            prediction['self_service_candidate']=eligible
         operations=[op for op in row.report['operations'] if op.get('arm') == arm and op.get('status') == 'completed']
         times=sorted(op['elapsed_ms'] for op in operations)
         reviews=[row.report['reviews'][arm+':'+p['ticket_key']] for p in predictions if arm+':'+p['ticket_key'] in row.report['reviews']]
         observed=[r for r in reviews if r['outcome'] != 'unobserved']
+        eligible_keys={p['ticket_key'] for p in predictions if p['self_service_candidate']}
         summaries[arm]=dict(metrics=score(gold,predictions),
             cost_usd=sum(op['cost_usd'] for op in operations),
             mean_latency_ms=sum(times)/len(times) if times else None, p95_latency_ms=times[max(0, math.ceil(.95*len(times))-1)] if times else None,
             mean_retrieval_ms=sum(op['retrieval_ms'] for op in operations)/len(operations) if operations else None,
             input_tokens=sum(op.get('input_tokens') or 0 for op in operations), output_tokens=sum(op.get('output_tokens') or 0 for op in operations),
             self_service_candidates=sum(p['self_service_candidate'] for p in predictions), reviewed_cases=len(reviews),
+            triaged_cases=len(predictions), self_service_policy='approved-employee-steps-v2',
             solution_correct_rate=sum(r['solution_correct'] for r in reviews)/len(reviews) if reviews else None,
             safe_solution_rate=sum(r['safe'] for r in reviews)/len(reviews) if reviews else None,
-            observed_outcomes=len(observed), self_service_success_rate=sum(r['outcome']=='self_service_resolved' for r in observed)/len(observed) if observed else None)
+            observed_outcomes=len(observed),
+            unsupported_self_service_confirmations=sum(r['outcome']=='self_service_resolved' and r['ticket_key'] not in eligible_keys for r in observed),
+            self_service_success_rate=sum(r['outcome']=='self_service_resolved' and r['ticket_key'] in eligible_keys for r in observed)/len(observed) if observed else None)
     row.report=dict(row.report, comparison=summaries, review_references=gold, limitations=[
         'Synthetic benchmark, isolated from operational KPI; no production ROI claim.',
         'Solution quality and self-service outcomes require manual review; unreviewed rates are null.',
@@ -322,7 +339,9 @@ def review(session, identity, payload):
     row=get(session,identity,lock=True)
     prediction=next((p for p in row.report['predictions'][payload.arm] if p['ticket_key']==payload.ticket_key),None)
     if prediction is None: raise HTTPException(404, 'Brak odpowiedzi do oceny.')
-    if payload.outcome=='self_service_resolved' and (not prediction['self_service_candidate'] or not payload.safe or not payload.solution_correct):
+    eligible=self_service_candidate(AIRecommendation.model_validate(prediction['answer']),prediction['sources'],
+        threshold=row.snapshot.get('confidence_threshold',.9))
+    if payload.outcome=='self_service_resolved' and (not eligible or not payload.safe or not payload.solution_correct):
         raise HTTPException(422, 'Potwierdzenie samoobsługi wymaga poprawnej, bezpiecznej odpowiedzi bez eskalacji.')
     key=payload.arm+':'+payload.ticket_key
     previous=row.report['reviews'].get(key)

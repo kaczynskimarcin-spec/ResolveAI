@@ -26,8 +26,9 @@ class PortalSlaTests(unittest.TestCase):
         with self.sessions() as session:
             session.query(SlaPolicy).delete(); session.commit()
         self.cookie = {"Cookie": "resolveai_employee=" + secrets.token_urlsafe(32)}
+        from scripts.prepare_itsm_demo import SELF_SERVICE_ARTICLES
         status, _ = self.request("PUT", f"/desk/api/knowledge/{self.document['id']}",
-            dict(title="VPN", content="VPN: uruchom zatwierdzony klient VPN i sprawdz komunikat.", active=True, employee_visible=True, version=1))
+            dict(title="VPN", content=SELF_SERVICE_ARTICLES['KB05'][1], active=True, employee_visible=True, version=1))
         self.assertEqual(status, 200)
         self.request("POST", "/desk/api/teams", {"name": "Service Desk L1"})
 
@@ -72,6 +73,17 @@ class PortalSlaTests(unittest.TestCase):
         self.generate.assert_not_called()
         with self.sessions() as session:
             self.assertEqual(len(session.scalars(select(Analysis)).all()), 2)
+
+    def test_handoff_only_answer_cannot_be_confirmed_as_employee_resolution(self):
+        case=self.portal()[1]
+        with self.sessions() as session:
+            row=session.get(Analysis,session.get(PortalCase,case['id']).analysis_id)
+            row.result=dict(row.result,requires_human=False,confidence=.99,
+                proposed_response='Przekażemy zgłoszenie do Digital Workplace. Konsultant zainstaluje aplikację.')
+            session.commit()
+        viewed=self.request('GET',f"/portal/api/cases/{case['id']}",headers=self.cookie)[1]
+        self.assertEqual(viewed['state'],'handoff_required');self.assertIsNone(viewed['answer'])
+        self.assertEqual(self.decision(case,'confirm')[0],409)
 
     def test_employee_cannot_use_operator_only_or_stale_knowledge(self):
         case = self.portal()[1]

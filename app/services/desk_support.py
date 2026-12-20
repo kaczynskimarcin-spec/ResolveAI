@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 import json
 import re
+import unicodedata
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -48,6 +49,37 @@ def redact(text):
     text = re.sub(r"\bsk-[A-Za-z0-9_-]{16,}\b", "[REDACTED_KEY]", text)
     text = re.sub(r"(?i)\b(password|passwd|hasło|haslo|api[_ -]?key|token|secret)\s*[:=]\s*\S+", r"\1=[REDACTED]", text)
     return re.sub(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b", "[REDACTED_EMAIL]", text)
+
+
+def self_service_candidate(recommendation, sources, *, threshold=.9):
+    """Conservative evidence gate: triage/handoff and data collection are not resolution.
+
+    Only explicitly approved employee procedures, cited concrete steps and their success
+    check count. Missing/truncated/legacy procedures fail closed, without another model call.
+    This is an eligibility check, never proof that the employee solved the issue.
+    """
+    if (recommendation.requires_human or recommendation.priority=='high' or recommendation.confidence < threshold
+        or set(recommendation.categories) & {'security','access'} or not recommendation.citations):
+        return False
+    def normalized(value):
+        return ' '.join(unicodedata.normalize('NFKC',value).casefold().split())
+    response=normalized(recommendation.proposed_response)
+    response_steps={normalized(step) for step in re.findall(r'^\s*\d+[.)]\s+(.+)$',recommendation.proposed_response,re.M)}
+    for source in sources:
+        if source['chunk_id'] not in recommendation.citations: continue
+        excerpt=source['excerpt']
+        if not re.search(r'^Samoobsługa: TAK\.$',excerpt,re.M): continue
+        if not re.search(r'^Przerwij',excerpt,re.M): continue
+        procedure=re.search(r'^Kroki pracownika:\s*\n(.*?)^Weryfikacja:\s*(.+)$',excerpt,re.M|re.S)
+        if not procedure: continue
+        steps=re.findall(r'^\d+\.\s+(.+)$',procedure[1],re.M)
+        verification=procedure[2].splitlines()[0].strip()
+        # Two actual, source-backed actions plus a source-backed success check.
+        # Requiring verbatim procedure text avoids interpreting a handoff as an action.
+        if (len(steps)>=2 and len(verification)>=15 and normalized(verification) in response
+            and sum(normalized(step) in response_steps for step in steps)>=2):
+            return True
+    return False
 
 
 def index_document(session, document):

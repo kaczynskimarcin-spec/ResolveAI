@@ -1,5 +1,35 @@
 # Raport weryfikacji ITSM — 20.12.2026
 
+## Aktualizacja: procedury samoobsługi po rzeczywistej ewaluacji
+
+W istniejącej bazie demo odczytano zakończony eksperyment
+`6427cef9-62ea-4444-8ce4-a804dff208b2`: **5 przypadków, 10 odpowiedzi OpenAI**.
+W obu ramionach kategoria, routing i priorytet były poprawne 5/5. Nie było ocen
+rozwiązań ani zaobserwowanych rezultatów pracowników. T034 był błędnie kandydatem
+do samoobsługi mimo samego przekazania instalacji do IT; KB12/KB13 nie zawierały
+wystarczających procedur dla T022/T029. Szczegóły: [wnioski z próby](controlled-evaluation.md#dopracowanie-wiedzy-na-podstawie-rzeczywistej-próby).
+
+Dopracowano **20 artykułów i 2 starsze przykłady portalowe**, oznaczono dopuszczalne
+kroki i ograniczenia, zaktualizowano prompt demo oraz dodano wspólną bramkę kwalifikacji
+w ewaluacji i portalu. Triage i samoobsługa mają osobne liczniki. Surowe historyczne
+wyniki zachowano; GET wylicza bieżącą kwalifikację, pokazując pierwotną flagę przy korekcie.
+Na starej próbie nadal są 5/5 ukończone klasyfikacje, ale 0 kandydatów w obu ramionach
+według nowej reguły — nie zmieniono odpowiedzi modelu ani nie wygenerowano nowych.
+
+Weryfikacja: **118 testów, 117 zaliczonych, 1 płatny celowo pominięty**, oraz dwa
+scenariusze przeglądarkowe (portal ITSM i kontrolowana ewaluacja). Nowe przypadki
+sprawdzają blokadę potwierdzenia samego handoffu, poprawne kroki i weryfikację,
+idempotencję aktualizacji, pomijanie własnych artykułów operatora, granicę demo
+oraz korektę kwalifikacji bez zmiany surowej historii.
+
+Zastosowanie aktualizacji w działającym demo odbyło się z twardą blokadą SDK.
+Porównanie hashów potwierdziło brak zmian wszystkich 11 tabel zwykłej bazy oraz
+zgłoszeń demo i `evaluation_experiments`. Nie zmieniono fixture ani gold, schematu
+bazy lub zależności; nie dodano nowych modułów. **W tym etapie nie wykonano płatnych zapytań API**;
+nie potwierdzono jeszcze poprawy skuteczności nowego promptu na rzeczywistym modelu.
+
+## Poprzedni etap: integracja semantyczna
+
 ## Aktualizacja: semantyczny RAG i kontrolowane OpenAI
 
 Pełna regresja: **114 testów, 113 zaliczonych, 1 świadomie pominięty test płatnego API**.

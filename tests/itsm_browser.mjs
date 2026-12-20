@@ -5,7 +5,8 @@ await browserScenario('tests/itsm_browser_server.py',async({origin,evaluate,read
  const call=async(path,method='GET',body)=>{const result=await fetch(origin+path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});assert.ok(result.ok,`${method} ${path}: ${result.status}`);return result.json();};
  const list=await call('/desk/api/knowledge');const entry=list.items.find(item=>item.title.includes('KB05'));
  const article=await call('/desk/api/knowledge/'+entry.id);
- await call('/desk/api/knowledge/'+entry.id,'PUT',{title:article.title,content:article.content,active:true,employee_visible:true,version:article.version});
+ const procedure='DEMO\nSamoobsługa: TAK.\nKroki pracownika:\n1. Sprawdź, czy zwykła strona internetowa działa bez VPN.\n2. Sprawdź stan połączenia w zatwierdzonym kliencie VPN.\nWeryfikacja: Otwórz ponownie usługę firmową i sprawdź połączenie.\nPrzerwij i eskaluj: błąd lub brak poprawy; nie zmieniaj ochrony ani konfiguracji.';
+ await call('/desk/api/knowledge/'+entry.id,'PUT',{title:article.title,content:procedure,active:true,employee_visible:true,version:article.version});
  const policy=await call('/desk/api/sla');await call('/desk/api/sla','PUT',{revision:policy.revision,enabled:true,policies:policy.policies});
  await navigate('/portal');await until(()=>evaluate("document.querySelector('#cases').textContent.includes('Nie masz')"),'session');await ready();
  await evaluate("var f=document.getElementById('issue-form');f.elements.title.value='VPN timeout';f.elements.description.value='VPN nie laczy, Internet dziala';f.requestSubmit();f.requestSubmit()");

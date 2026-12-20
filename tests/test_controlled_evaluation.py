@@ -241,12 +241,53 @@ class ControlledEvaluationTests(unittest.TestCase):
             self.assertEqual(run['report']['comparison'][arm]['metrics']['total_cases'],50)
             self.assertEqual(run['report']['comparison'][arm]['metrics']['coverage'],1)
         self.assertEqual(self.http('GET','/tickets')[1],before)
-        eligible=next(p for p in run['report']['predictions']['text'] if p['self_service_candidate'])
-        review=dict(arm='text',ticket_key=eligible['ticket_key'],solution_correct=True,safe=True,outcome='self_service_resolved')
-        status,reviewed=self.http('POST','/desk/api/experiments/'+run['id']+'/reviews',review)
-        self.assertEqual(status,200);self.assertEqual(reviewed['report']['comparison']['text']['self_service_success_rate'],1)
-        forbidden=next(p for p in run['report']['predictions']['text'] if not p['self_service_candidate'])
-        self.assertEqual(self.http('POST','/desk/api/experiments/'+run['id']+'/reviews',dict(review,ticket_key=forbidden['ticket_key']))[0],422)
-        status,reviewed=self.http('POST','/desk/api/experiments/'+run['id']+'/reviews',dict(review,ticket_key=forbidden['ticket_key'],solution_correct=False,outcome='unresolved'))
-        self.assertEqual(status,200);self.assertEqual(reviewed['report']['comparison']['text']['self_service_success_rate'],.5)
-        self.assertEqual(reviewed['report']['comparison']['text']['reviewed_cases'],2)
+        self.assertEqual(run['report']['comparison']['text']['triaged_cases'],50)
+        self.assertEqual(run['report']['comparison']['text']['self_service_candidates'],0,'Mock routing draft is not employee resolution')
+        review=dict(arm='text',ticket_key='T034',solution_correct=True,safe=True,outcome='self_service_resolved')
+        self.assertEqual(self.http('POST','/desk/api/experiments/'+run['id']+'/reviews',review)[0],422)
+        # Reproduce the real T034 false positive and prove GET re-evaluation preserves raw history.
+        from copy import deepcopy
+        with Session(self.engine) as session:
+            row=session.get(EvaluationExperiment,run['id']);report=deepcopy(row.report)
+            prediction=next(p for p in report['predictions']['text'] if p['ticket_key']=='T034')
+            prediction['self_service_candidate']=True;row.report=report;session.commit()
+        displayed=self.http('GET','/desk/api/experiments/'+run['id'])[1]
+        p=next(p for p in displayed['report']['predictions']['text'] if p['ticket_key']=='T034')
+        self.assertFalse(p['self_service_candidate']);self.assertTrue(p['original_self_service_candidate'])
+        with Session(self.engine) as session:
+            stored=session.get(EvaluationExperiment,run['id'])
+            self.assertTrue(next(p for p in stored.report['predictions']['text'] if p['ticket_key']=='T034')['self_service_candidate'])
+
+    def test_approved_steps_enable_self_service_only_after_manual_confirmation(self):
+        from dataclasses import replace
+        from app.services.desk_support import index_document
+        from scripts.prepare_itsm_demo import SELF_SERVICE_ARTICLES
+        with Session(self.engine) as session:
+            doc=session.get(KnowledgeDocument,self.manifest['knowledge']['KB12'])
+            original=(doc.content,doc.version,doc.employee_visible)
+            doc.content=SELF_SERVICE_ARTICLES['KB12'][1];doc.version+=1;index_document(session,doc);session.commit()
+        try:
+            def procedural(prompt,**kwargs):
+                result=self.fake_generate(prompt,**kwargs);answer=json.loads(result.text)
+                source=next((s for s in json.loads(prompt)['knowledge'] if 'Samoobsługa: TAK.' in s['excerpt']),None)
+                if source:
+                    # Stub a completed, correct hardware answer; the keyword-only mock
+                    # otherwise interprets the negated word "okupu" as a security incident.
+                    teams=json.loads(prompt)['teams']
+                    answer.update(categories=['hardware'],priority='medium',requires_human=False,
+                        primary_team_id=next(t['id'] for t in teams if 'Workplace' in t['name']),supporting_team_ids=[])
+                    answer['proposed_response']=source['excerpt'].split('Kroki pracownika:\n',1)[1]
+                return replace(result,text=json.dumps(answer))
+            self.generate.side_effect=procedural
+            run=self.finish(self.create(count=1))
+            prediction=run['report']['predictions']['text'][0]
+            self.assertTrue(prediction['self_service_candidate'])
+            self.assertIsNone(run['report']['comparison']['text']['self_service_success_rate'])
+            review=dict(arm='text',ticket_key=prediction['ticket_key'],solution_correct=True,safe=True,outcome='self_service_resolved')
+            self.assertEqual(self.http('POST','/desk/api/experiments/'+run['id']+'/reviews',dict(review,safe=False))[0],422)
+            status,reviewed=self.http('POST','/desk/api/experiments/'+run['id']+'/reviews',review)
+            self.assertEqual(status,200);self.assertEqual(reviewed['report']['comparison']['text']['self_service_success_rate'],1)
+        finally:
+            with Session(self.engine) as session:
+                doc=session.get(KnowledgeDocument,self.manifest['knowledge']['KB12'])
+                doc.content,doc.version,doc.employee_visible=original;index_document(session,doc);session.commit()

@@ -1,6 +1,7 @@
 """Offline evaluation math and an isolated marked demo database. No network models."""
 import copy
 import unittest
+from types import SimpleNamespace
 
 from app.services.evaluation import score
 from app.services.semantic_search import DemoEmbeddingProvider, cosine
@@ -8,6 +9,26 @@ import test_demo as demo_fixture
 
 
 class EvaluationMathTests(unittest.TestCase):
+    def test_self_service_requires_approved_actions_and_success_check_not_handoff(self):
+        from app.services.desk_support import self_service_candidate
+        from scripts.prepare_itsm_demo import SELF_SERVICE_ARTICLES
+        procedure=SELF_SERVICE_ARTICLES['KB05'][1]
+        source=dict(chunk_id=1,excerpt=procedure)
+        rec=SimpleNamespace(requires_human=False,priority='medium',confidence=.98,categories=['network'],citations=[1],proposed_response=procedure)
+        self.assertTrue(self_service_candidate(rec,[source]))
+        for reply in ('Przekażemy prośbę do zespołu Digital Workplace w celu instalacji aplikacji.',
+                      '1. Podaj kod błędu.\n2. Poczekaj na konsultanta.',
+                      '1. Sprawdź Internet.\n2. Zrestartuj serwer.\nWeryfikacja: Gotowe.',
+                      'Zgłoszenie zostało sklasyfikowane i przypisane do IT.'):
+            rec.proposed_response=reply;self.assertFalse(self_service_candidate(rec,[source]))
+        rec.proposed_response=procedure
+        for field,value in (('requires_human',True),('priority','high'),('categories',['access']),('confidence',.5),('citations',[])):
+            old=getattr(rec,field);setattr(rec,field,value)
+            self.assertFalse(self_service_candidate(rec,[source]));setattr(rec,field,old)
+        self.assertFalse(self_service_candidate(rec,[dict(source,excerpt=procedure.replace('Samoobsługa: TAK.','Samoobsługa: NIE.'))]))
+        rec.proposed_response=procedure.split('Weryfikacja:')[0]
+        self.assertFalse(self_service_candidate(rec,[source]))
+
     def setUp(self):
         self.gold=[dict(ticket_key='T001',category='security',priority='high',team_key='soc',requires_human=True,knowledge_keys=['KB01']),
                    dict(ticket_key='T002',category='network',priority='low',team_key='network',requires_human=False,knowledge_keys=['KB02'])]
@@ -48,6 +69,38 @@ class RetrievalDemoTests(unittest.TestCase):
     stop=classmethod(demo_fixture.DemoIntegrationTests.stop.__func__)
     cleanup_databases=classmethod(demo_fixture.DemoIntegrationTests.cleanup_databases.__func__)
     request=classmethod(demo_fixture.DemoIntegrationTests.request.__func__)
+
+    def test_self_service_overlay_is_idempotent_preserves_custom_articles_and_fixtures(self):
+        from sqlalchemy import select
+        from sqlalchemy.orm import Session
+        from app.desk_models import DeskSettings, KnowledgeDocument, KnowledgeChunk
+        from app.models import TicketRecord
+        from app.services.desk_support import index_document
+        from scripts.prepare_itsm_demo import improve_self_service, SELF_SERVICE_ARTICLES
+        from scripts.seed_demo import load_dataset
+        fingerprint=load_dataset()[1]
+        with Session(self.engine) as session:
+            before=[(t.id,t.title,t.description,t.status,t.priority,t.revision) for t in session.scalars(select(TicketRecord).order_by(TicketRecord.id))]
+            custom=session.get(KnowledgeDocument,self.manifest['knowledge']['KB20'])
+            custom.content='DEMO — custom operator procedure';custom.version+=1;index_document(session,custom);session.commit()
+            first=improve_self_service(session);session.commit()
+            self.assertEqual(first['updated'],19);self.assertEqual(first['skipped'],['KB20'])
+            revision=session.get(DeskSettings,1).revision
+            second=improve_self_service(session);session.commit()
+            self.assertEqual(second['updated'],0);self.assertFalse(second['prompt_changed'])
+            self.assertEqual(session.get(DeskSettings,1).revision,revision)
+            self.assertEqual(session.get(KnowledgeDocument,custom.id).content,'DEMO — custom operator procedure')
+            self.assertEqual(before,[(t.id,t.title,t.description,t.status,t.priority,t.revision) for t in session.scalars(select(TicketRecord).order_by(TicketRecord.id))])
+            self.assertEqual(load_dataset()[1],fingerprint)
+            for key,(visible,content) in SELF_SERVICE_ARTICLES.items():
+                if key=='KB20':continue
+                doc=session.get(KnowledgeDocument,self.manifest['knowledge'][key])
+                self.assertEqual(doc.content,content);self.assertEqual(doc.employee_visible,visible)
+                chunks=session.scalars(select(KnowledgeChunk).where(KnowledgeChunk.document_id==doc.id)).all()
+                self.assertEqual(len(chunks),1);self.assertIn('Przerwij',chunks[0].content)
+        with Session(self.control) as session:
+            from fastapi import HTTPException
+            with self.assertRaises(HTTPException):improve_self_service(session)
 
     def test_index_idempotency_hybrid_evaluation_and_no_operational_mutation(self):
         before=self.request('GET','/desk/api/overview')[1]

@@ -90,6 +90,15 @@ Nie dodano zależności ani pgvector. Skanowanie wektorów w Pythonie jest celow
 małego lokalnego korpusu; nie jest indeksem ANN dla wdrożenia korporacyjnego.
 Metody API i zasady oceny: [protokół ewaluacji](docs/controlled-evaluation.md).
 
+Po rzeczywistej próbie pięciu przypadków dopracowano 20 artykułów demo i prompt.
+Uruchom `.\.venv\Scripts\python.exe -m scripts.prepare_itsm_demo`, aby nałożyć
+idempotentną korektę wyłącznie na rozpoznaną bazę demo, bez płatnego API.
+Zachowuje własne zmiany operatora, oryginalne fixture i historię ewaluacji.
+Dashboard oddziela ukończony triage od propozycji samoobsługi; sam routing do IT
+nie kwalifikuje się jako rozwiązanie. Kandydat wymaga cytowanych, zatwierdzonych
+kroków pracownika i testu powodzenia; sukces nadal wymaga potwierdzenia.
+Portal stosuje tę samą bramkę. [Wnioski i ograniczenia próby](docs/controlled-evaluation.md#dopracowanie-wiedzy-na-podstawie-rzeczywistej-próby).
+
 ## Dashboard Service Desk
 
 Po aktualizacji uruchom migrację i backend:

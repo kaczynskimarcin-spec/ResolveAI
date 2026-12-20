@@ -19,7 +19,7 @@ from app.desk_models import Analysis, KnowledgeDocument, PortalCase, SlaClock, T
 from app.desk_schemas import AIRecommendation, AnalysisRequest, SettingsInput, StrictModel
 from app.models import TicketRecord
 from app.services.desk_analysis import run_analysis, ticket_for_update
-from app.services.desk_support import audit, digest, now, settings_record, sources_current, touch, work_record
+from app.services.desk_support import audit, digest, now, settings_record, sources_current, touch, work_record, self_service_candidate
 from app.services import sla
 
 router = APIRouter(prefix="/portal", tags=["employee-portal"])
@@ -78,7 +78,7 @@ def safe_result(session, case, ticket):
     if (row.config_revision != settings.revision or (case.state != "confirmed" and (row.ticket_revision != ticket.revision or row.ticket_hash != digest(ticket)))
         or not visible or not sources_current(session, row.sources) or rec.requires_human
         or set(rec.categories) & {"security", "access"} or rec.confidence < value.confidence_threshold
-        or not rec.citations or not rec.proposed_response or (work and work.escalated)): return None
+        or not self_service_candidate(rec,row.sources,threshold=value.confidence_threshold) or (work and work.escalated)): return None
     return row
 
 
