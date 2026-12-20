@@ -160,3 +160,26 @@ class EvaluationRun(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     report: Mapped[dict] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SemanticVector(Base):
+    """Content-addressed real vectors; independent of the free simulator cache."""
+    __tablename__ = "semantic_vectors"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    model: Mapped[str] = mapped_column(String(100))
+    dimensions: Mapped[int] = mapped_column(Integer)
+    vector: Mapped[list] = mapped_column(JSONB)
+
+
+class EvaluationExperiment(Base):
+    __tablename__ = "evaluation_experiments"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(20), default="planned")
+    step: Mapped[int] = mapped_column(Integer, default=0)
+    budget_usd: Mapped[float] = mapped_column(Float)
+    charged_usd: Mapped[float] = mapped_column(Float, default=0)
+    reserved_usd: Mapped[float] = mapped_column(Float, default=0)
+    snapshot: Mapped[dict] = mapped_column(JSONB)
+    report: Mapped[dict] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

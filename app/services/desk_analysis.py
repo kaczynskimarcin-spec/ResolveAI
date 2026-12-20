@@ -55,6 +55,19 @@ def pending_duplicate(session, request, ticket_id):
     return None
 
 
+def recommendation_schema(team_ids):
+    """One Responses contract for operational triage and isolated paired evaluations."""
+    schema = AIRecommendation.model_json_schema()
+    schema['properties'].pop('category')
+    schema['properties'].pop('team_id')
+    schema['required'] = list(schema['properties'])
+    schema['properties']['categories']['minItems'] = 1
+    schema['properties']['primary_team_id'] = {'anyOf': [{'type': 'integer', 'enum': team_ids}, {'type': 'null'}]} if team_ids else {'type': 'null'}
+    schema['properties']['supporting_team_ids']['items'] = {'type': 'integer', 'enum': team_ids} if team_ids else {'type': 'integer'}
+    if not team_ids: schema['properties']['supporting_team_ids']['maxItems'] = 0
+    return schema
+
+
 def run_analysis(session, ticket_id, request, *, defer_routing=False, portal=False):
     # One short PostgreSQL lock serializes reservations across processes/workers.
     configuration = settings_record(session, lock=True)
@@ -79,15 +92,7 @@ def run_analysis(session, ticket_id, request, *, defer_routing=False, portal=Fal
                          "teams": [dict(id=team.id, name=redact(team.name), description=redact(team.description)) for team in teams],
                          "knowledge": sources}, ensure_ascii=False)
     instructions = GUARDRAILS + "\nOrganization guidance:\n" + redact(settings.system_prompt)
-    schema = AIRecommendation.model_json_schema()
-    schema["properties"].pop("category")
-    schema["properties"].pop("team_id")
-    schema["required"] = list(schema["properties"])
-    schema["properties"]["categories"]["minItems"] = 1
-    schema["properties"]["primary_team_id"] = {"anyOf": [{"type": "integer", "enum": [team.id for team in teams]}, {"type": "null"}]} if teams else {"type": "null"}
-    schema["properties"]["supporting_team_ids"]["items"] = {"type": "integer", "enum": [team.id for team in teams]} if teams else {"type": "integer"}
-    if not teams:
-        schema["properties"]["supporting_team_ids"]["maxItems"] = 0
+    schema = recommendation_schema([team.id for team in teams])
     upper_input = len((prompt + instructions + json.dumps(schema)).encode()) + 1024
     if upper_input > 24000:
         raise HTTPException(422, "Kontekst AI jest zbyt duży. Skróć zgłoszenie, prompt lub opisy zespołów.")

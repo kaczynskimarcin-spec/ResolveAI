@@ -60,6 +60,9 @@ def index_document(session, document):
 
 
 def retrieve(session, text, *, employee_only=False, mode="text", document_ids=None):
+    if mode == "semantic_openai":
+        from app.services.openai_embeddings import cached_search
+        return cached_search(session, text, employee_only=employee_only, document_ids=document_ids)
     stop = {"nie", "jest", "się", "sie", "oraz", "dla", "the", "and", "with", "mam", "jak", "proszę", "proszę", "zgłoszenie"}
     terms = list(dict.fromkeys(word.lower() for word in re.findall(r"[^\W\d_]{3,}", redact(text))))
     terms = [term for term in terms if term not in stop][:24]

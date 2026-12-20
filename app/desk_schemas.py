@@ -19,7 +19,7 @@ class SettingsInput(StrictModel):
     automation_mock: StrictBool = True
     portal_live_enabled: StrictBool = False
     sla_enabled: StrictBool = False
-    rag_mode: Literal["text", "hybrid_demo"] = "text"
+    rag_mode: Literal["text", "hybrid_demo", "semantic_openai"] = "text"
     confidence_threshold: float = Field(default=0.9, ge=0.8, le=1)
     max_output_tokens: StrictInt = Field(default=1200, ge=256, le=4096)
     daily_budget_usd: float = Field(default=1, ge=0, le=100)

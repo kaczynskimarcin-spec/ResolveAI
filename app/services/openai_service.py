@@ -41,6 +41,7 @@ class GenerationResult:
 def generate_response(
     prompt: str, *, instructions: str | None = None, max_output_tokens: int = 256,
     response_schema: dict | None = None, expected_model: str | None = None,
+    _configuration: tuple[str, str] | None = None,
 ) -> GenerationResult:
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("Prompt must be a non-empty string.")
@@ -52,6 +53,8 @@ def generate_response(
     settings = dotenv_values(ENV_FILE)
     api_key = (os.environ.get("OPENAI_API_KEY", settings.get("OPENAI_API_KEY")) or "").strip()
     model = (os.environ.get("OPENAI_MODEL", settings.get("OPENAI_MODEL")) or "").strip()
+    if _configuration is not None:
+        api_key, model = _configuration
     if not api_key or not model:
         raise OpenAIConfigurationError("Set OPENAI_API_KEY and OPENAI_MODEL in .env or the environment.")
     if expected_model is not None and model != expected_model:

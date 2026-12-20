@@ -1,4 +1,4 @@
-"""Demo-only entry point around the unchanged application. No paid calls allowed."""
+"""Demo entry point. Operational AI stays mock; manual benchmark has a separate opt-in."""
 import json
 import os
 import re
@@ -27,7 +27,7 @@ if marker != MARKER or seeded != 1:
 
 BANNER = ('<div class="notice" role="alert"><strong>DEMO · FIKCYJNY SERVICE DESK</strong>'
           '<p>Osobna baza demonstracyjna. Wszystkie zgłoszenia, procedury, czasy i KPI są symulowane '
-          'i nie trafiają do rzeczywistych KPI. Płatne OpenAI jest zablokowane; dostępny jest wyłącznie mock.</p></div>')
+          'i nie trafiają do rzeczywistych KPI. Obsługa zgłoszeń używa mock. Płatna ewaluacja wymaga osobnego włączenia i ręcznego startu z budżetem.</p></div>')
 
 
 @app.middleware("http")

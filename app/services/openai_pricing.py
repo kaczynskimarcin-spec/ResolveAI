@@ -1,9 +1,9 @@
-"""Standard, short-context text prices in USD per million tokens, checked 2026-12-17."""
+"""Standard, short-context text prices in USD per million tokens, checked 2026-12-20."""
 
 from decimal import Decimal
 import re
 
-PRICING_DATE = "2026-12-17"
+PRICING_DATE = "2026-12-20"
 PRICING_SOURCE = "https://developers.openai.com/api/docs/pricing?latest-pricing=standard"
 # Input, cached input, output. Never guess a price for an unlisted model.
 RATES = {

@@ -1,4 +1,4 @@
-"""Embedding extension seam. The only configured provider is a free local simulator."""
+"""Free simulator and vector math. Real SDK provider lives in openai_embeddings.py."""
 from hashlib import sha256
 import math
 import re
