@@ -133,6 +133,7 @@ def submit(payload: Submission, request: Request, session: DB):
         session.rollback()  # No SDK retry; a durable case remains available for escalation.
     settings_record(session, lock=True)
     ticket = ticket_for_update(session, case.ticket_id)
+    case = session.get(PortalCase, case.id, populate_existing=True, with_for_update=True)
     if case.state == "open" and ticket.status != "resolved":
         if safe_result(session, case, ticket): sla.record_response(session, ticket, actor="portal-recommendation")
         else: handoff(session, case, ticket, "Brak bezpiecznej rekomendacji samoobsługi.")
@@ -145,7 +146,7 @@ def handoff(session, case, ticket, reason):
     sla.escalate(session, ticket, reason, actor="portal-policy")
     case.state = "escalated"
     row = session.get(Analysis, case.analysis_id)
-    if row and row.review == "pending": row.ticket_revision = ticket.revision
+    if row and row.status == "completed" and row.review == "pending": row.ticket_revision = ticket.revision
     audit(session, "portal.escalated", ticket.id, actor="employee", reason=reason[:2000], mock=case.mock)
 
 
@@ -185,3 +186,13 @@ def recover(session):
         if ticket and ticket.status != "resolved" and not safe_result(session, case, ticket):
             handoff(session, case, ticket, "Przerwana lub nieaktualna samoobsługa; bez ponawiania API.")
     session.commit()
+
+
+def operator_touch(session, ticket):
+    case = session.scalar(select(PortalCase).where(PortalCase.ticket_id == ticket.id))
+    if case:
+        case.consultant_involved = True
+        if ticket.status == "resolved" and case.state != "confirmed": case.state = "operator_resolved"
+        elif ticket.status != "resolved" and case.state == "confirmed":
+            case.state = "escalated"
+            audit(session, "portal.reopened", ticket.id, actor="local-consultant", mock=case.mock)

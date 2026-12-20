@@ -59,7 +59,7 @@ def index_document(session, document):
                                        content=document.content[offset:offset + 1500], version=document.version))
 
 
-def retrieve(session, text, *, employee_only=False, mode="text"):
+def retrieve(session, text, *, employee_only=False, mode="text", document_ids=None):
     stop = {"nie", "jest", "się", "sie", "oraz", "dla", "the", "and", "with", "mam", "jak", "proszę", "proszę", "zgłoszenie"}
     terms = list(dict.fromkeys(word.lower() for word in re.findall(r"[^\W\d_]{3,}", redact(text))))
     terms = [term for term in terms if term not in stop][:24]
@@ -67,13 +67,14 @@ def retrieve(session, text, *, employee_only=False, mode="text"):
         return []
     query = func.to_tsquery("simple", " | ".join(terms))
     audience = KnowledgeDocument.employee_visible.is_(True) if employee_only else True
+    corpus = KnowledgeDocument.id.in_(document_ids) if document_ids is not None else True
     rows = session.scalars(select(KnowledgeChunk).join(KnowledgeDocument)
-                           .where(KnowledgeDocument.active.is_(True), audience, KnowledgeChunk.search_vector.op("@@")(query))
+                           .where(KnowledgeDocument.active.is_(True), audience, corpus, KnowledgeChunk.search_vector.op("@@")(query))
                            .order_by(func.ts_rank_cd(KnowledgeChunk.search_vector, query).desc(), KnowledgeChunk.id)
                            .limit(3)).all()
     if mode == "hybrid_demo":
         from app.services.semantic_search import hybrid_rows
-        rows = hybrid_rows(session, text, rows, employee_only=employee_only)
+        rows = hybrid_rows(session, text, rows, employee_only=employee_only, document_ids=document_ids)
     return [dict(chunk_id=row.id, document_id=row.document_id, title=redact(row.title), version=row.version,
                  excerpt=redact(row.content)) for row in rows]
 

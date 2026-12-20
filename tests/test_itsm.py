@@ -4,6 +4,7 @@ from datetime import timedelta
 import json
 import secrets
 import unittest
+from unittest.mock import patch
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -127,3 +128,30 @@ class PortalSlaTests(unittest.TestCase):
         after=self.request("GET",f"/desk/api/tickets/{ticket['id']}")[1]
         self.assertEqual(detail['sla']['resolution_due'],after['sla']['resolution_due'])
         self.assertIsNotNone(after['sla']['first_response_at'])
+
+    def test_analytics_keeps_mock_and_live_cohorts_and_sla_denominators_separate(self):
+        self.settings(sla_enabled=True,baseline_minutes=20,hourly_cost_usd=30)
+        case=self.portal()[1]
+        self.decision(case,'confirm')
+        data=self.request('GET','/desk/api/analytics')[1]
+        self.assertEqual(data['self_service']['mock']['confirmed_without_consultant'],1)
+        self.assertEqual(data['self_service']['live']['employee_confirmed'],0)
+        self.assertEqual(data['self_service']['mock']['scenario_gross_savings_usd'],10)
+        self.assertEqual(data['sla']['resolution_met'],1)
+        self.assertEqual(data['automation']['fully_autonomous_resolutions'],0)
+        self.request('PATCH',f"/tickets/{case['ticket_id']}",dict(status='new'))
+        data=self.request('GET','/desk/api/analytics')[1]
+        self.assertEqual(data['self_service']['mock']['confirmed_without_consultant'],0)
+
+    def test_employee_escalation_during_generation_wins_and_is_not_duplicated(self):
+        from app.services.mock_triage import recommend
+        key=str(uuid4())
+        def delayed(*args):
+            case=self.request('GET',f'/portal/api/cases/{key}',headers=self.cookie)[1]
+            self.assertEqual(self.decision(case,'escalate')[0],200)
+            return recommend(*args)
+        with patch('app.services.desk_analysis.mock_recommendation',side_effect=delayed):
+            case=self.portal(key=key)[1]
+        self.assertEqual(case['state'],'escalated')
+        with self.sessions() as session:
+            self.assertEqual(len(session.scalars(select(AuditEvent).where(AuditEvent.ticket_id==case['ticket_id'],AuditEvent.action=='portal.escalated')).all()),1)

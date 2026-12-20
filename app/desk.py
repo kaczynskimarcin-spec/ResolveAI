@@ -178,7 +178,8 @@ def ticket_queue(session: DB, q: str = Query(default="", max_length=100), status
     lookup = {row.ticket_id: dict(status=row.status, review=row.review, mock=row.mock) for row in recent}
     jobs = session.scalars(select(AutomationJob).where(AutomationJob.ticket_id.in_(ids)).distinct(AutomationJob.ticket_id).order_by(AutomationJob.ticket_id, AutomationJob.created_at.desc())).all() if ids else []
     job_lookup = {row.ticket_id: job_view(row) for row in jobs}
-    return dict(total=count, items=[dict(**view_ticket(ticket, work), analysis=lookup.get(ticket.id), automation=job_lookup.get(ticket.id)) for ticket, work in rows])
+    clocks = {row.ticket_id: row for row in session.scalars(select(SlaClock).where(SlaClock.ticket_id.in_(ids)))} if ids else {}
+    return dict(total=count, items=[dict(**view_ticket(ticket, work), analysis=lookup.get(ticket.id), automation=job_lookup.get(ticket.id), sla=sla.view(clocks.get(ticket.id),ticket)) for ticket, work in rows])
 
 
 @router.get("/api/tickets/{ticket_id}")
@@ -211,8 +212,8 @@ def manual_work(ticket_id: int, payload: WorkUpdate, session: DB):
     work.escalation_reason = payload.escalation_reason if payload.escalated else ""
     work.handling_minutes += payload.add_handling_minutes
     row.status, row.priority = payload.status, payload.priority
-    case = session.scalar(select(PortalCase).where(PortalCase.ticket_id == ticket_id))
-    if case: case.consultant_involved = True
+    from app.portal import operator_touch
+    operator_touch(session, row)
     if payload.record_response: sla.record_response(session, row)
     touch(row)
     audit(session, "ticket.manual_update", ticket_id, note=payload.note, team_id=work.team_id,
@@ -263,6 +264,8 @@ def review_analysis(analysis_id: str, payload: ReviewRequest, session: DB):
     else:
         row.review = "rejected"
     audit(session, "analysis." + row.review, ticket.id, analysis_id=row.id, note=payload.note, mock=row.mock)
+    from app.portal import operator_touch
+    operator_touch(session, ticket)
     session.commit()
     return analysis_view(row)
 

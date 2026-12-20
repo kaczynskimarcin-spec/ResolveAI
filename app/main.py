@@ -18,7 +18,7 @@ from app.playground import ASSETS, router as playground_router
 from app.schemas import Ticket, TicketCreate, TicketUpdate
 from app.services.desk_support import audit, now, touch
 from app.services.automation import enqueue
-from app.portal import ASSETS as PORTAL_ASSETS, router as portal_router
+from app.portal import ASSETS as PORTAL_ASSETS, router as portal_router, operator_touch
 from app.services import sla
 from app.itsm import router as itsm_router
 
@@ -95,6 +95,7 @@ def update_ticket(ticket_id: TicketId, ticket: TicketUpdate, session: DatabaseSe
     for field, value in ticket.model_dump(exclude_unset=True).items():
         setattr(record, field, value)
     if ticket.model_fields_set:
+        operator_touch(session, record)
         touch(record)
         audit(session, "ticket.updated", record.id, fields=sorted(ticket.model_fields_set))
     session.commit()

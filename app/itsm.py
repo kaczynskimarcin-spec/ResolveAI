@@ -67,3 +67,35 @@ def update_sla(payload: Policies, session: DB):
 @router.post("/sla/sweep")
 def sweep(session: DB):
     return {"processed": sla.sweep(session)}
+
+
+@router.post("/rag/index-demo")
+def index_rag(session: DB):
+    from app.services.semantic_search import index_demo
+    return index_demo(session)
+
+
+@router.get("/evaluations")
+def evaluations(session: DB):
+    from app.services.semantic_search import require_demo
+    require_demo(session)
+    return [dict(id=row.id,created_at=row.created_at,report=row.report) for row in session.scalars(select(EvaluationRun).order_by(EvaluationRun.created_at.desc()).limit(10))]
+
+
+class EvaluationRequest(StrictModel):
+    mode: str = Field(pattern=r"^(text|hybrid_demo)$")
+
+
+@router.post("/evaluations", status_code=201)
+def evaluate(payload: EvaluationRequest, session: DB):
+    from app.services.evaluation import evaluate_demo
+    report = evaluate_demo(session, mode=payload.mode)
+    row = EvaluationRun(id=str(uuid4()), report=report)
+    session.add(row); session.commit()
+    return dict(id=row.id, report=report, created_at=row.created_at)
+
+
+@router.get("/analytics")
+def analytics(session: DB):
+    from app.services.analytics import report
+    return report(session)
