@@ -59,8 +59,8 @@ const teamOptions = () => [["", "Nieprzypisane"], ...state.teams.filter(team => 
 async function showView(name) {
   document.querySelectorAll(".view").forEach(view => { view.hidden = view.id !== `view-${name}`; });
   document.querySelectorAll(".nav").forEach(button => button.classList.toggle("active", button.dataset.view === name));
-  $("breadcrumb").textContent = { overview: "Centrum operacyjne", tickets: "Zgłoszenia", analyses: "Analizy AI", knowledge: "Baza wiedzy", settings: "Ustawienia" }[name];
-  await ({ overview: loadOverview, tickets: loadTickets, analyses: loadAnalyses, knowledge: loadKnowledge, settings: loadSettings }[name])();
+  $("breadcrumb").textContent = { overview: "Centrum operacyjne", tickets: "Zgłoszenia", analyses: "Analizy AI", knowledge: "Baza wiedzy", settings: "Ustawienia", sla: "Terminy SLA", analytics: "Analityka biznesowa", evaluation: "Ewaluacja AI i RAG" }[name];
+  await (({ overview: loadOverview, tickets: loadTickets, analyses: loadAnalyses, knowledge: loadKnowledge, settings: loadSettings }[name]) || window.itsmViews[name])();
 }
 document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => operate(() => showView(button.dataset.view))));
 document.querySelectorAll("[data-close]").forEach(button => button.addEventListener("click", () => $(button.dataset.close).close()));
@@ -98,11 +98,12 @@ async function loadTickets() {
   if ($("ticket-priority").value) query.set("priority", $("ticket-priority").value);
   if ($("only-escalated").checked) query.set("escalated", "true");
   const data = await api(`/desk/api/tickets?${query}`);
-  table("ticket-table", ["Zgłoszenie", "Status", "Priorytet", "Zespół", "Analiza AI", ""], data.items.map(ticket => [
-    el("div", {}, action(`#${ticket.id} · ${ticket.title}`, () => openTicket(ticket.id), "text-button"), el("small", {}, date(ticket.created_at))),
+  table("ticket-table", ["Zgłoszenie / kategorie", "Status", "Priorytet", "Odpowiedzialność", "Analiza / n8n", "SLA", ""], data.items.map(ticket => [
+    el("div", {}, action(`#${ticket.id} · ${ticket.title}`, () => openTicket(ticket.id), "text-button"), el("small", {}, date(ticket.created_at)), el("small", {}, (ticket.categories || [ticket.category]).map(key=>labels[key]).join(" · "))),
     badge(ticket.status, ticket.status === "resolved" ? "good" : "neutral"), badge(ticket.priority, ticket.priority === "high" ? "bad" : ticket.priority === "medium" ? "warn" : "neutral"),
-    el("div", {}, teamName(ticket.team_id), ticket.escalated ? el("small", {}, badge("Eskalacja", "bad")) : null),
-    ticket.analysis ? el("div", {}, badge(ticket.analysis.review === "pending" ? ticket.analysis.status === "completed" ? "pending" : ticket.analysis.status : ticket.analysis.review, "blue"), ticket.analysis.mock ? el("small", {}, "MOCK · bez kosztu") : null) : badge("Brak analizy"),
+    el("div", {}, teamName(ticket.team_id), (ticket.supporting_team_ids || []).length ? el("small", {}, "Wsparcie: " + ticket.supporting_team_ids.map(teamName).join(", ")) : null, ticket.escalated ? el("small", {}, badge("Eskalacja", "bad")) : null),
+    el("div", {}, ticket.analysis ? badge(ticket.analysis.review === "pending" ? ticket.analysis.status === "completed" ? "pending" : ticket.analysis.status : ticket.analysis.review, "blue") : badge("Brak analizy"), ticket.analysis?.mock ? el("small", {}, "MOCK · bez kosztu") : null, ticket.automation ? el("small", {}, "n8n: " + (labels[ticket.automation.status] || ticket.automation.status)) : null),
+    ticket.sla ? el("div", {}, badge(ticket.sla.response_breached || ticket.sla.resolution_breached ? "Po terminie" : "W terminie", ticket.sla.response_breached || ticket.sla.resolution_breached ? "bad" : "neutral"), el("small", {}, "Rozwiązanie: " + date(ticket.sla.resolution_due))) : "—",
     action("Otwórz →", () => openTicket(ticket.id), "text-button"),
   ]), "Brak zgłoszeń. Dodaj pierwsze zgłoszenie lub zmień filtry.");
   $("ticket-count").textContent = `${Math.min(state.ticketOffset + 1, data.total)}–${Math.min(state.ticketOffset + 30, data.total)} z ${data.total}`;
@@ -125,7 +126,7 @@ async function openTicket(id, background = false) {
   $("detail-title").textContent = ticket.title;
   const panel = $("detail-content");
   const mode = selectField("mode", "Tryb analizy", [["mock", "Mock · bez opłat"], ["openai", "OpenAI · płatne wywołanie"]], "mock");
-  const generate = action("✧ Analizuj zgłoszenie", async () => {
+  const generate = action("Analizuj zgłoszenie", async () => {
     const mock = mode.querySelector("select").value === "mock";
     const key = `${ticket.id}:${ticket.revision}:${mock}`;
     const requestId = state.requests.get(key) || crypto.randomUUID(); state.requests.set(key, requestId);
@@ -138,6 +139,7 @@ async function openTicket(id, background = false) {
   const queued = jobs.some(job => !["done", "escalated", "cancelled"].includes(job.status));
   if (queued) { generate.dataset.locked = "true"; generate.disabled = true; generate.textContent = "Analiza w kolejce n8n"; }
   panel.replaceChildren(el("div", { class: "analysis-meta" }, badge(ticket.status), badge(ticket.priority, ticket.priority === "high" ? "bad" : "neutral"), ...(ticket.categories || [ticket.category]).map(category => badge(labels[category], "blue")), ticket.escalated ? badge("Eskalacja", "bad") : null), el("p", { class: "ticket-description" }, ticket.description), miniMetrics( `Utworzono: ${date(ticket.created_at)}`, `Czas pracy: ${format(ticket.handling_minutes)} min`, `Główny: ${teamName(ticket.primary_team_id)}`, `Wspierające: ${(ticket.supporting_team_ids || []).map(teamName).join(", ") || "—"}`), el("div", { class: "mode-box" }, mode, el("p", { class: "hint" }, queued ? "n8n automatycznie analizuje nowe zgłoszenie. Nie klikaj Analizuj. Widok odświeża się co 5 sekund, dopóki nie edytujesz formularza." : "Analiza ręczna wymaga kliknięcia. Po włączeniu automatyzacji nowe zgłoszenia obsługuje n8n. OpenAI otrzymuje opis i maks. 3 fragmenty wiedzy. Mock jest bezpłatny."), el("div", { class: "actions" }, generate, action("↻ Odśwież", () => openTicket(id)))));
+  if (data.sla) panel.append(el("section", {class:"detail-section"},el("h3",{},"Terminy SLA"),miniMetrics(`Reakcja do: ${date(data.sla.response_due)}`,`Rozwiązanie do: ${date(data.sla.resolution_due)}`,`Pierwsza odpowiedź: ${date(data.sla.first_response_at)}`),badge(data.sla.response_breached || data.sla.resolution_breached ? "Przekroczenie SLA" : "Terminy monitorowane",data.sla.response_breached || data.sla.resolution_breached ? "bad" : "neutral")));
   if (jobs.length) panel.append(el("section", { class: "detail-section" }, el("h3", {}, "Workflow n8n"), jobs.map(job => el("div", { class: "audit-entry" }, badge(job.status), ` ${job.mock ? "MOCK" : "OPENAI"} · próby odbioru: ${job.attempts}`, job.error ? el("p", {}, job.error) : null))));
   const analyses = el("section", { class: "detail-section" }, el("h3", {}, "Analizy i decyzje"));
   if (!data.analyses.length) analyses.append(el("p", { class: "hint" }, "Brak analiz. Zgłoszenie możesz obsłużyć ręcznie poniżej."));
@@ -172,7 +174,8 @@ function manualForm(ticket) {
   form.querySelector(".form-grid").append(multiField("categories", "Pozostałe kategorie", categoryOptions, (ticket.categories || []).filter(category => category !== ticket.category)), multiField("supporting_team_ids", "Zespoły wspierające", teamOptions().filter(([key]) => key), ticket.supporting_team_ids || []));
   form.elements.team_id.parentElement.firstChild.textContent = "Główny zespół odpowiedzialny";
   form.elements.category.parentElement.firstChild.textContent = "Kategoria główna";
-  form.onsubmit = event => { event.preventDefault(); operate(async () => { const f = form.elements; const primary = f.team_id.value ? Number(f.team_id.value) : null; const support = Array.from(f.supporting_team_ids.selectedOptions, option => Number(option.value)); if (support.includes(primary)) throw new Error("Główny zespół nie może być jednocześnie wspierającym."); await api(`/desk/api/tickets/${ticket.id}/work`, "PATCH", { expected_revision: ticket.revision, category: f.category.value, categories: [f.category.value, ...Array.from(f.categories.selectedOptions, option => option.value).filter(value => value !== f.category.value)], primary_team_id: primary, supporting_team_ids: support, status: f.status.value, priority: f.priority.value, escalated: f.escalated.checked, escalation_reason: f.escalation_reason.value, add_handling_minutes: Number(f.add_handling_minutes.value), note: f.note.value }); await openTicket(ticket.id); notice("Zapisano ręczną obsługę i czas pracy."); }); };
+  form.querySelector('button').before(el('label',{class:'check'},el('input',{type:'checkbox',name:'record_response'}),' Rejestruję pierwszą odpowiedź konsultanta (SLA)'));
+  form.onsubmit = event => { event.preventDefault(); operate(async () => { const f = form.elements; const primary = f.team_id.value ? Number(f.team_id.value) : null; const support = Array.from(f.supporting_team_ids.selectedOptions, option => Number(option.value)); if (support.includes(primary)) throw new Error("Główny zespół nie może być jednocześnie wspierającym."); await api(`/desk/api/tickets/${ticket.id}/work`, "PATCH", { expected_revision: ticket.revision, category: f.category.value, categories: [f.category.value, ...Array.from(f.categories.selectedOptions, option => option.value).filter(value => value !== f.category.value)], primary_team_id: primary, supporting_team_ids: support, status: f.status.value, priority: f.priority.value, escalated: f.escalated.checked, escalation_reason: f.escalation_reason.value, add_handling_minutes: Number(f.add_handling_minutes.value), note: f.note.value, record_response: f.record_response.checked }); await openTicket(ticket.id); notice("Zapisano ręczną obsługę i czas pracy."); }); };
   return form;
 }
 
@@ -197,11 +200,11 @@ $("knowledge-prev").onclick = () => operate(async () => { state.knowledgeOffset 
 $("knowledge-next").onclick = () => operate(async () => { state.knowledgeOffset += 30; await loadKnowledge(); });
 async function editDocument(id) {
   const form = $("document-form"); form.reset(); state.document = id ? await api(`/desk/api/knowledge/${id}`) : null;
-  if (state.document) { form.elements.title.value = state.document.title; form.elements.content.value = state.document.content; form.elements.active.checked = state.document.active; }
+  if (state.document) { form.elements.title.value = state.document.title; form.elements.content.value = state.document.content; form.elements.active.checked = state.document.active; if (form.elements.employee_visible) form.elements.employee_visible.checked = state.document.employee_visible; }
   $("delete-document").hidden = !id; $("document-dialog").showModal();
 }
 $("new-document").onclick = () => operate(() => editDocument(null));
-$("document-form").onsubmit = event => { event.preventDefault(); operate(async () => { const f = event.target.elements; const body = { title: f.title.value, content: f.content.value, active: f.active.checked }; if (state.document) body.version = state.document.version; await api(state.document ? `/desk/api/knowledge/${state.document.id}` : "/desk/api/knowledge", state.document ? "PUT" : "POST", body); $("document-dialog").close(); await loadKnowledge(); notice("Zapisano artykuł i zaktualizowano indeks RAG."); }); };
+$("document-form").onsubmit = event => { event.preventDefault(); operate(async () => { const f = event.target.elements; const body = { title: f.title.value, content: f.content.value, active: f.active.checked, employee_visible: f.employee_visible.checked }; if (state.document) body.version = state.document.version; await api(state.document ? `/desk/api/knowledge/${state.document.id}` : "/desk/api/knowledge", state.document ? "PUT" : "POST", body); $("document-dialog").close(); await loadKnowledge(); notice("Zapisano artykuł i zaktualizowano indeks RAG."); }); };
 $("delete-document").onclick = () => { if (!confirm("Usunąć artykuł? Zapisane analizy zachowają historyczne fragmenty źródeł.")) return; operate(async () => { await api(`/desk/api/knowledge/${state.document.id}`, "DELETE"); $("document-dialog").close(); await loadKnowledge(); }); };
 $("search-form").onsubmit = event => { event.preventDefault(); operate(async () => { const sources = await api(`/desk/api/search?${new URLSearchParams({ q: event.target.elements.query.value })}`); $("search-results").replaceChildren(...(sources.length ? sources.map(source => el("div", { class: "source" }, el("strong", {}, `${source.title} · v${source.version}`), el("p", {}, source.excerpt))) : [el("p", { class: "hint" }, "Brak dopasowań. Użyj słów występujących w artykułach.")])); }); };
 

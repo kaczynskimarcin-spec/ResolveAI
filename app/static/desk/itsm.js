@@ -1,0 +1,82 @@
+"use strict";
+// Repository-native UI; all server content uses textContent via el().
+const itsmContent = document.querySelector('.content');
+const itsmTitles = {sla:'Terminy SLA',analytics:'Analityka biznesowa',evaluation:'Ewaluacja AI i RAG'};
+window.itsmViews = {sla:loadSla,analytics:loadBusiness,evaluation:loadEvaluation};
+for (const [name,title] of Object.entries(itsmTitles)) {
+  const button=action(title,()=>showView(name),'nav');button.dataset.view=name;
+  document.querySelector('.sidebar nav').append(button);
+  itsmContent.append(el('section',{id:'view-'+name,class:'view',hidden:true},el('div',{class:'page-heading'},el('div',{},el('p',{class:'eyebrow'},'SERVICE MANAGEMENT'),el('h1',{},title)))));
+}
+document.querySelector('.sidebar-bottom').prepend(el('a',{href:'/portal'},'Portal pracownika →'));
+document.querySelectorAll('.sidebar .nav').forEach(button=>{if(button.firstChild?.nodeType===Node.TEXT_NODE && button.querySelector('span'))button.firstChild.textContent='';});
+document.querySelector('#view-overview h1').textContent='Centrum operacyjne';
+document.querySelector('#view-overview .subtitle').textContent='Stan obsługi, zobowiązania i kontrola kosztów.';
+Object.assign(labels,{done:'Przypisano',leased:'Odebrano',analyzing:'Analiza',analyzed:'Wynik gotowy',escalated:'Konsultant',cancelled:'Anulowano',employee_confirmed:'Potwierdzone przez pracownika'});
+const employeeVisible=el('label',{class:'check'},el('input',{type:'checkbox',name:'employee_visible'}),' Dopuszczony do samoobsługi pracowników');
+document.querySelector('#document-form .actions').before(employeeVisible,el('p',{class:'hint'},'Publikuj tylko bezpieczne instrukcje dla pracownika. Artykuły wewnętrzne pozostają poza portalem.'));
+const settingsGrid=document.querySelector('#settings-form .form-grid');
+settingsGrid.append(selectField('rag_mode','Wyszukiwanie RAG',[['text','Tekstowe · PostgreSQL'],['hybrid_demo','Hybrydowe · symulator wektorowy DEMO']], 'text'),
+  el('label',{class:'check'},el('input',{type:'checkbox',name:'sla_enabled'}),' Monitoring SLA dla nowych zgłoszeń'),
+  el('label',{class:'check'},el('input',{type:'checkbox',name:'portal_live_enabled'}),' Zezwól na płatne AI w portalu (DEMO blokuje)'));
+
+let slaOffset=0;
+async function loadSla(){
+  const data=await api('/desk/api/sla?'+new URLSearchParams({limit:30,offset:slaOffset}));
+  const panel=$('view-sla');panel.querySelectorAll(':scope > :not(.page-heading)').forEach(item=>item.remove());
+  const form=el('form',{class:'policy-form'},el('h2',{},'Polityka dla nowych zgłoszeń'),el('p',{class:'hint'},'Minuty kalendarzowe UTC, 24/7. Zmiana polityki lub priorytetu nie resetuje zapisanych terminów. Brak kalendarzy i wstrzymań.'),
+    el('label',{class:'check'},el('input',{type:'checkbox',name:'enabled',checked:data.enabled}),' Włącz SLA'));
+  const body=el('tbody');
+  for(const policy of data.policies)body.append(el('tr',{},el('td',{},labels[policy.priority]),...['response','resolution'].map(kind=>el('td',{},el('input',{name:policy.priority+'_'+kind,type:'number',min:1,max:43200,required:true,value:policy[kind+'_minutes'],'aria-label':labels[policy.priority]+' '+kind})))));
+  form.append(el('div',{class:'table-scroll'},el('table',{},el('thead',{},el('tr',{},['Priorytet','Reakcja (min)','Rozwiązanie (min)'].map(text=>el('th',{},text)))),body)),el('button',{class:'primary'},'Zapisz politykę'));
+  form.onsubmit=event=>{event.preventDefault();operate(async()=>{await api('/desk/api/sla','PUT',{revision:data.revision,enabled:form.elements.enabled.checked,policies:data.policies.map(policy=>({priority:policy.priority,response_minutes:Number(form.elements[policy.priority+'_response'].value),resolution_minutes:Number(form.elements[policy.priority+'_resolution'].value)}))});await loadSla();notice('Polityka zapisana. Istniejące terminy zachowano.');});};
+  panel.append(form,el('div',{class:'section-toolbar'},el('h2',{},'Monitor terminów'),action('Sprawdź terminy',async()=>{const result=await api('/desk/api/sla/sweep','POST');await loadSla();notice(`Sprawdzono: ${result.processed} zegarów. n8n sprawdza je również automatycznie.`);})),el('div',{id:'sla-table'}));
+  table('sla-table',['Zgłoszenie','Priorytet SLA','Reakcja do','Reakcja','Rozwiązanie do','Rozwiązanie'],data.items.map(item=>[
+    action('#'+item.ticket_id+' · '+item.title,()=>openTicket(item.ticket_id),'text-button'),labels[item.policy.priority],date(item.response_due),
+    badge(item.response_breached?'Po terminie':item.first_response_at?'Odpowiedziano':'Oczekuje',item.response_breached?'bad':'neutral'),date(item.resolution_due),
+    badge(item.resolution_breached?'Po terminie':item.resolution_pending?'W toku':'Zakończono',item.resolution_breached?'bad':'neutral')]),'Brak zgłoszeń z zapisanym SLA. Włącz politykę i utwórz nowe zgłoszenie.');
+  const prev=action('← Poprzednie',async()=>{slaOffset=Math.max(0,slaOffset-30);await loadSla();});prev.hidden=!slaOffset;
+  const next=action('Następne →',async()=>{slaOffset+=30;await loadSla();});next.hidden=slaOffset+30>=data.total;
+  panel.append(el('div',{class:'pagination'},prev,el('span',{},`${Math.min(slaOffset+1,data.total)}–${Math.min(slaOffset+30,data.total)} z ${data.total}`),next));
+}
+
+async function loadBusiness(){
+  const [data,existing]=await Promise.all([api('/desk/api/analytics'),api('/desk/api/overview')]);
+  const panel=$('view-analytics');panel.querySelectorAll(':scope > :not(.page-heading)').forEach(item=>item.remove());
+  panel.append(el('p',{class:'scope-label'},data.synthetic?'DANE SYMULOWANE · ta baza jest wyłącznie demonstracyjna':'DANE OPERACYJNE · mock pozostaje w osobnej kohorcie'),el('p',{class:'hint'},'Samoobsługa wymaga potwierdzenia pracownika. Sama analiza i routing nie są rozwiązaniem. Oszczędności są scenariuszem, nie dowodem redukcji kosztów.'),el('div',{id:'self-service-table'}));
+  const metricRows=[['Sprawy portalu','submitted'],['Potwierdzone przez pracownika','employee_confirmed'],['Potwierdzone bez konsultanta','confirmed_without_consultant'],['Przekazane do konsultanta','escalated'],['Potwierdzenia / wszystkie sprawy (%)','confirmation_percent'],['Bez konsultanta / wszystkie sprawy (%)','unassisted_percent'],['Szacowane uniknięte minuty L1','estimated_avoided_l1_minutes'],['Scenariusz oszczędności brutto (USD)','scenario_gross_savings_usd'],['Koszt / rezerwacje portalu (USD)','ai_committed_usd'],['Scenariusz oszczędności netto (USD)','scenario_net_savings_usd']];
+  table('self-service-table',['Wskaźnik samoobsługi','Tryb OpenAI','Tryb mock'],metricRows.map(([name,key])=>[name,format(data.self_service.live[key],4),format(data.self_service.mock[key],4)]),'Brak danych.');
+  panel.append(el('h2',{},'SLA i obsługa'),el('div',{id:'business-sla-table'}));
+  table('business-sla-table',['Wskaźnik','Wartość','Podstawa'],[
+    ['Zgodność reakcji',data.sla.response_compliance_percent==null?'—':format(data.sla.response_compliance_percent)+'%',`${data.sla.response_met} / ${data.sla.response_measured} zmierzonych`],
+    ['Zgodność rozwiązania',data.sla.resolution_compliance_percent==null?'—':format(data.sla.resolution_compliance_percent)+'%',`${data.sla.resolution_met} / ${data.sla.resolution_measured} zmierzonych`],
+    ['Otwarte po terminie reakcji / rozwiązania',`${data.sla.overdue_response} / ${data.sla.overdue_resolution}`,`${data.sla.tracked} zegarów; stare zgłoszenia bez SLA są wyłączone`],
+    ['Średni czas pracy konsultanta',format(existing.average_handling_minutes)+' min',`${existing.tracked_resolved_tickets} rozwiązań z ewidencją`],
+    ['Automatyczny triage OpenAI',existing.automation_percent==null?'—':format(existing.automation_percent)+'%',`${existing.auto_triaged_tickets} / ${existing.analyzed_tickets}; bez mocka`],
+    ['Koszt / rezerwacje całego Service Desk',usd(existing.ai_budget_committed_usd),'Obejmuje portal; nie dodawaj ponownie'],
+    ['Wyniki o niepewnym koszcie',String(data.automation.failed_or_uncertain),'Bez automatycznego ponowienia API'],
+    ['Autonomiczne zamknięcia przez AI','0','Rozwiązanie potwierdza pracownik lub konsultant']
+  ],'Brak danych.');
+  panel.append(el('p',{class:'hint'},'Nie sumuj scenariusza samoobsługi z oszczędnościami ewidencji czasu. Brak danych daje „—”. Wskaźniki są liczone od początku działania tej bazy.'));
+}
+
+async function loadEvaluation(){
+  const panel=$('view-evaluation');panel.querySelectorAll(':scope > :not(.page-heading)').forEach(item=>item.remove());
+  const scope=await api('/desk/api/analytics');
+  if(scope.data_scope!=='demo'){panel.append(el('p',{class:'hint'},'Uruchom osobne demo na porcie 8001. Eksperymenty nie zmieniają rzeczywistej bazy.'));return;}
+  const mode=selectField('evaluation_mode','Tryb wyszukiwania',[['text','PostgreSQL: tekst'],['hybrid_demo','Hybrydowy symulator wektorów DEMO']], 'text');
+  panel.append(el('p',{class:'scope-label'},'SYNTETYCZNY ZESTAW · 50 PRZYPADKÓW · MOCK · 0 USD'),el('p',{class:'hint'},'Wzorce są poza promptem i RAG. Gold v1 ocenia główną kategorię i zespół; nie zawiera pełnych etykiet wspierających. Symulator wektorów nie jest semantycznym modelem ML.'),
+    el('div',{class:'filters'},mode,action('Zbuduj darmowy indeks',async()=>{const result=await api('/desk/api/rag/index-demo','POST');notice(`${result.model}: ${result.indexed} fragmentów, zmieniono ${result.changed}, 0 USD.`);}),action('Oceń 50 przypadków',async()=>{await api('/desk/api/evaluations','POST',{mode:mode.querySelector('select').value});await loadEvaluation();}),action('Ustaw tryb RAG',async()=>{const config=await api('/desk/api/settings');await api('/desk/api/settings','PUT',{...config,rag_mode:mode.querySelector('select').value});notice('Zapisano tryb RAG. Brak lub stary cache oznacza powrót do wyników tekstowych.');})),el('div',{id:'evaluation-runs'}));
+  const runs=await api('/desk/api/evaluations');
+  table('evaluation-runs',['Czas','Predyktor / RAG','Kategorie','Priorytet','Routing','Recall KB@3','MRR@3',''],runs.map(run=>{
+    const m=run.report.metrics;const pct=value=>value==null?'—':format(value*100,1)+'%';
+    return [date(run.created_at),run.report.predictor+' / '+run.report.retrieval_mode,pct(m.primary_category_accuracy),pct(m.priority_accuracy),pct(m.primary_routing_accuracy),pct(m.retrieval_recall_at_3),format(m.retrieval_mrr_at_3,3),action('Szczegóły',()=>renderEvaluation(run))];
+  }),'Brak raportów. Zbuduj indeks i uruchom bezpłatną ewaluację.');
+  panel.append(el('section',{id:'evaluation-detail'}));
+  if(runs.length)renderEvaluation(runs[0]);
+}
+function renderEvaluation(run){
+  const target=$('evaluation-detail');const m=run.report.metrics;
+  target.replaceChildren(el('h2',{},'Wynik szczegółowy'),el('p',{class:'hint'},`Pokrycie: ${m.predicted_cases}/${m.total_cases} · F1 kategorii: ${format(m.category_micro_f1,3)} · wykrycie wymaganego konsultanta: ${format(m.human_review_recall,3)} · zgodność cytowań ze źródłami: ${format(m.citation_supported_precision,3)}`),el('p',{class:'hint'},'Zgodne cytowanie nie dowodzi prawdziwości odpowiedzi. Wynik wymaga przeglądu eksperta i niezależnego zestawu firmowego.'),action('Pobierz raport JSON',()=>{const blob=new Blob([JSON.stringify(run.report,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const link=el('a',{href:url,download:'resolveai-evaluation.json'});link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}),el('div',{id:'evaluation-cases'}));
+  table('evaluation-cases',['Przypadek','Kategoria','Priorytet','Zespół','Źródła znalezione / wzorcowe','Pominięta eskalacja'],m.cases.map(item=>[item.ticket_key,item.category_correct?'OK':'Błąd',item.priority_correct?'OK':'Błąd',item.routing_correct?'OK':'Błąd',item.retrieved_knowledge_keys.join(', ')+' / '+item.expected_knowledge_keys.join(', '),item.missed_human_review?badge('Tak','bad'):'Nie']),'Brak przypadków.');
+}

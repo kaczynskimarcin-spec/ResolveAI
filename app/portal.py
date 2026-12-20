@@ -86,9 +86,9 @@ def case_view(session, case):
     ticket = session.get(TicketRecord, case.ticket_id) if case.ticket_id else None
     if ticket is None: return dict(id=case.id, state="unavailable", mock=case.mock)
     row = session.get(Analysis, case.analysis_id)
-    safe = safe_result(session, case, ticket) if case.state in {"open", "confirmed"} else None
+    safe = safe_result(session, case, ticket) if case.state in {"open", "recommended", "confirmed"} else None
     state = case.state
-    if state == "open":
+    if state in {"open", "recommended"}:
         state = "recommended" if safe else "processing" if row is None or row.status == "running" else "handoff_required"
     return dict(id=case.id, ticket_id=ticket.id, title=ticket.title, description=ticket.description, revision=ticket.revision,
         state=state, ticket_status=ticket.status, mock=case.mock,
@@ -135,7 +135,9 @@ def submit(payload: Submission, request: Request, session: DB):
     ticket = ticket_for_update(session, case.ticket_id)
     case = session.get(PortalCase, case.id, populate_existing=True, with_for_update=True)
     if case.state == "open" and ticket.status != "resolved":
-        if safe_result(session, case, ticket): sla.record_response(session, ticket, actor="portal-recommendation")
+        if safe_result(session, case, ticket):
+            case.state = "recommended"
+            sla.record_response(session, ticket, actor="portal-recommendation")
         else: handoff(session, case, ticket, "Brak bezpiecznej rekomendacji samoobsługi.")
     session.commit()
     return case_view(session, case)
@@ -163,7 +165,7 @@ def decide(case_id: UUID, decision: str, payload: Decision, request: Request, se
     if ticket.revision != payload.expected_revision: raise HTTPException(409, "Zgłoszenie zmieniono. Odśwież sprawę.")
     if decision == "confirm":
         row = safe_result(session, case, ticket)
-        if case.state != "open" or ticket.status == "resolved" or row is None:
+        if case.state not in {"open", "recommended"} or ticket.status == "resolved" or row is None:
             raise HTTPException(409, "Rekomendacja wymaga konsultanta lub jest nieaktualna.")
         case.state, case.confirmed_at = "confirmed", now()
         ticket.status = "resolved"; touch(ticket)
@@ -183,8 +185,11 @@ def recover(session):
     for case_id in ids:
         case = session.get(PortalCase, case_id)
         ticket = session.get(TicketRecord, case.ticket_id, with_for_update=True) if case.ticket_id else None
-        if ticket and ticket.status != "resolved" and not safe_result(session, case, ticket):
-            handoff(session, case, ticket, "Przerwana lub nieaktualna samoobsługa; bez ponawiania API.")
+        if ticket and ticket.status != "resolved":
+            if safe_result(session, case, ticket):
+                case.state = "recommended"
+                sla.record_response(session, ticket, actor="portal-recovery")
+            else: handoff(session, case, ticket, "Przerwana lub nieaktualna samoobsługa; bez ponawiania API.")
     session.commit()
 
 

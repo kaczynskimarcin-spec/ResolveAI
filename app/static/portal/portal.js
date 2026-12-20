@@ -1,6 +1,6 @@
 "use strict";
 const $ = id => document.getElementById(id);
-const states = {processing:"Przygotowanie pomocy",recommended:"Materiały gotowe",handoff_required:"Wymaga konsultanta",escalated:"Przekazano do konsultanta",confirmed:"Rozwiązanie potwierdzone",unavailable:"Zgłoszenie niedostępne"};
+const states = {processing:"Przygotowanie pomocy",recommended:"Materiały gotowe",handoff_required:"Wymaga konsultanta",escalated:"Przekazano do konsultanta",confirmed:"Rozwiązanie potwierdzone",operator_resolved:"Zakończone przez konsultanta",unavailable:"Zgłoszenie niedostępne"};
 let busy=false, submission=null, current=null;
 function node(tag,text){const item=document.createElement(tag);item.textContent=text;return item;}
 async function api(path,method="GET",body){const r=await fetch('/portal/api'+path,{method,headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});const data=await r.json();if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'Sprawdź dane formularza.');return data;}

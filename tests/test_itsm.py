@@ -155,3 +155,31 @@ class PortalSlaTests(unittest.TestCase):
         self.assertEqual(case['state'],'escalated')
         with self.sessions() as session:
             self.assertEqual(len(session.scalars(select(AuditEvent).where(AuditEvent.ticket_id==case['ticket_id'],AuditEvent.action=='portal.escalated')).all()),1)
+
+    def test_interrupted_portal_recovery_reuses_result_or_escalates_without_sdk(self):
+        from app.portal import recover
+        ready=self.portal()[1]
+        with self.sessions() as session:
+            case=session.get(PortalCase,ready['id']);case.state='open';case.created_at=now()-timedelta(minutes=3)
+            missing=PortalCase(id=str(uuid4()),owner_hash='f'*64,fingerprint='f'*64,ticket_id=self.ticket['id'],analysis_id=str(uuid4()),
+                state='open',mock=True,consultant_involved=False,created_at=now()-timedelta(minutes=3))
+            session.add(missing);session.commit();missing_id=missing.id
+            recover(session)
+            self.assertEqual(session.get(PortalCase,ready['id'],populate_existing=True).state,'recommended')
+            self.assertEqual(session.get(PortalCase,missing_id,populate_existing=True).state,'escalated')
+            recover(session)
+        self.generate.assert_not_called()
+
+    def test_database_failure_is_safe_and_health_contract_remains_available(self):
+        from app.main import app
+        from app.database import get_session
+        from sqlalchemy.exc import OperationalError
+        previous=app.dependency_overrides[get_session]
+        def unavailable(): raise OperationalError('private SQL',{},RuntimeError('private-credential'))
+        app.dependency_overrides[get_session]=unavailable
+        try:
+            status,body=self.request('GET','/tickets')
+            self.assertEqual(status,503)
+            self.assertNotIn('private',json.dumps(body))
+            self.assertEqual(self.request('GET','/health'),(200,{'status':'ok'}))
+        finally: app.dependency_overrides[get_session]=previous

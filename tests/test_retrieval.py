@@ -73,3 +73,12 @@ class RetrievalDemoTests(unittest.TestCase):
         with Session(self.control) as session:
             for operation in (index_demo,evaluate_demo):
                 with self.assertRaises(HTTPException): operation(session)
+
+    def test_benchmark_supports_a_read_only_transaction(self):
+        from sqlalchemy import text
+        from sqlalchemy.orm import Session
+        from app.services.evaluation import evaluate_demo
+        with Session(self.engine) as session:
+            session.execute(text('SET TRANSACTION READ ONLY'))
+            report=evaluate_demo(session)
+            self.assertEqual(report['metrics']['total_cases'],50)

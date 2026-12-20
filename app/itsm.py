@@ -89,7 +89,9 @@ class EvaluationRequest(StrictModel):
 @router.post("/evaluations", status_code=201)
 def evaluate(payload: EvaluationRequest, session: DB):
     from app.services.evaluation import evaluate_demo
-    report = evaluate_demo(session, mode=payload.mode)
+    try: report = evaluate_demo(session, mode=payload.mode)
+    except ValueError:
+        raise HTTPException(409, "Zestaw ewaluacji jest niespójny. Sprawdź oddzielne demo i jego manifest.") from None
     row = EvaluationRun(id=str(uuid4()), report=report)
     session.add(row); session.commit()
     return dict(id=row.id, report=report, created_at=row.created_at)

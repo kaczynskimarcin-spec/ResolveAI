@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {browserScenario,until} from './browser_harness.mjs';
+
+await browserScenario('tests/itsm_browser_server.py',async({origin,evaluate,ready,navigate,cdp,requests,screenshot})=>{
+ const call=async(path,method='GET',body)=>{const result=await fetch(origin+path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});assert.ok(result.ok,`${method} ${path}: ${result.status}`);return result.json();};
+ const list=await call('/desk/api/knowledge');const entry=list.items.find(item=>item.title.includes('KB05'));
+ const article=await call('/desk/api/knowledge/'+entry.id);
+ await call('/desk/api/knowledge/'+entry.id,'PUT',{title:article.title,content:article.content,active:true,employee_visible:true,version:article.version});
+ const policy=await call('/desk/api/sla');await call('/desk/api/sla','PUT',{revision:policy.revision,enabled:true,policies:policy.policies});
+ await navigate('/portal');await until(()=>evaluate("document.querySelector('#cases').textContent.includes('Nie masz')"),'session');await ready();
+ await evaluate("var f=document.getElementById('issue-form');f.elements.title.value='VPN timeout';f.elements.description.value='VPN nie laczy, Internet dziala';f.requestSubmit();f.requestSubmit()");
+ await until(()=>evaluate("document.getElementById('confirm')!==null"),'RAG recommendation');await ready();
+ assert.equal(requests.filter(r=>r.method==='POST'&&r.url.endsWith('/portal/api/cases')).length,1,'One submission on double click');
+ assert.match(await evaluate("document.getElementById('detail').textContent"),/MOCK/);
+ await screenshot('resolveai-portal.png');
+ await evaluate("document.getElementById('confirm').click()");await ready();
+ assert.match(await evaluate("document.getElementById('detail').textContent"),/Rozwiązanie potwierdzone/);
+ await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+ assert.equal(await evaluate('document.documentElement.scrollWidth<=window.innerWidth'),true);
+ await screenshot('resolveai-portal-mobile.png');
+ await cdp('Emulation.clearDeviceMetricsOverride');await navigate('/desk');
+ await until(()=>evaluate("document.querySelectorAll('.metric').length===8"),'desk');await ready();
+ await evaluate("document.querySelector('[data-view=analytics]').click()");await ready();
+ assert.match(await evaluate("document.getElementById('view-analytics').textContent"),/DANE SYMULOWANE/);
+ const metrics=await call('/desk/api/analytics');assert.equal(metrics.self_service.mock.employee_confirmed,1);assert.equal(metrics.self_service.live.employee_confirmed,0);
+ await evaluate("document.querySelector('[data-view=sla]').click()");await ready();
+ assert.match(await evaluate("document.getElementById('sla-table').textContent"),/VPN timeout/);
+ await evaluate("document.querySelector('[data-view=evaluation]').click()");await ready();
+ await evaluate("Array.from(document.querySelectorAll('#view-evaluation button')).find(b=>b.textContent.includes('Zbuduj')).click()");await ready();
+ await evaluate("Array.from(document.querySelectorAll('#view-evaluation button')).find(b=>b.textContent.includes('Oceń 50')).click()");await ready();
+ assert.equal(await evaluate("document.querySelectorAll('#evaluation-cases tbody tr').length"),50);
+ await evaluate("document.querySelector('[name=evaluation_mode]').value='hybrid_demo';Array.from(document.querySelectorAll('#view-evaluation button')).find(b=>b.textContent.includes('Oceń 50')).click()");await ready();
+ assert.equal(await evaluate("document.querySelectorAll('#evaluation-runs tbody tr').length"),2);
+ await screenshot('resolveai-evaluation.png');
+ assert.equal(requests.filter(r=>r.method==='POST'&&(/\/analyses$|\/playground\/generate$/.test(r.url))).length,0);
+ console.log('PASS: portal session, single submit, approved RAG, employee confirmation, separate KPIs, SLA monitor, text/hybrid evaluation of 50 cases, mobile layout and no paid API.');
+});

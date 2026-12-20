@@ -62,8 +62,8 @@ def cosine(first, second):
         raise ValueError("Incompatible embedding dimensions")
     if any(type(x) not in {float, int} or not math.isfinite(x) for x in [*first, *second]):
         raise ValueError("Invalid embedding values")
-    denominator = math.sqrt(sum(x*x for x in first) * sum(y*y for y in second))
-    return sum(x*y for x,y in zip(first,second)) / denominator if denominator else 0.
+    first_norm, second_norm = math.hypot(*first), math.hypot(*second)
+    return sum((x/first_norm)*(y/second_norm) for x,y in zip(first,second)) if first_norm and second_norm else 0.
 
 
 def chunk_hash(chunk):

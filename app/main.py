@@ -5,7 +5,9 @@ from uuid import UUID
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Path, Response
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse
 from sqlalchemy import select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.database import get_session
@@ -23,6 +25,14 @@ from app.services import sla
 from app.itsm import router as itsm_router
 
 app = FastAPI()
+
+
+@app.exception_handler(SQLAlchemyError)
+async def database_unavailable(request, error):
+    # Do not expose SQL, parameters, connection URLs or secrets to the browser.
+    return JSONResponse({"detail": "Baza danych jest chwilowo niedostępna. Nie ponowiono operacji."}, status_code=503)
+
+
 app.middleware("http")(local_only)
 app.include_router(desk_router)
 app.include_router(automation_router)

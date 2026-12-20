@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from sqlalchemy import and_, or_, select
 
-from app.desk_models import SlaClock, SlaPolicy, Team
+from app.desk_models import PortalCase, SlaClock, SlaPolicy, Team
 from app.desk_schemas import SettingsInput
 from app.models import TicketRecord
 from app.services.desk_support import audit, now, settings_record, touch, work_record
@@ -77,6 +77,8 @@ def escalate(session, ticket, reason, *, actor):
     work = work_record(session, ticket.id)
     work.escalated = True
     work.escalation_reason = reason[:2000]
+    portal = session.scalar(select(PortalCase).where(PortalCase.ticket_id == ticket.id))
+    if portal and portal.state in {"open", "recommended"}: portal.state = "escalated"
     if work.team_id is None:
         l1 = next((team for team in session.scalars(select(Team).where(Team.active.is_(True)).order_by(Team.id))
                    if "service desk" in team.name.lower() or "l1" in team.name.lower()), None)
