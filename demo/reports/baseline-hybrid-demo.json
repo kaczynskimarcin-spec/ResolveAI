@@ -1,0 +1,929 @@
+{
+  "dataset_id": "resolveai-corporate-demo-v1",
+  "dataset_fingerprint": "c7591890d14920fd9f7bbfa803c3eb235df4516dfd4df32dda8a8b181e597f07",
+  "synthetic": true,
+  "knowledge_fingerprint": "cc3695cf8e79c7fa1c910aabe63f91cbb6aed99825903b069ad9c8e40cbc4fc3",
+  "predictor": "mock-rules-v1",
+  "mock": true,
+  "retrieval_mode": "hybrid_demo",
+  "config_revision": 3,
+  "retrieval_scope": "20 fixture documents only; extra self-service articles excluded from benchmark",
+  "prompt_fingerprint": "9b47e3385d4fcab04801a210fedeb9f56119efc3d5c9c26854f8c9b9816d81c4",
+  "metrics": {
+    "total_cases": 50,
+    "predicted_cases": 50,
+    "coverage": 1.0,
+    "primary_category_accuracy": 0.7,
+    "priority_accuracy": 0.54,
+    "primary_routing_accuracy": 0.72,
+    "category_set_accuracy": 0.5,
+    "category_micro_f1": 0.7258064516129032,
+    "per_category": {
+      "access": {
+        "precision": 0.5294117647058824,
+        "recall": 0.9,
+        "f1": 0.6666666666666666
+      },
+      "network": {
+        "precision": 0.9,
+        "recall": 1.0,
+        "f1": 0.9473684210526315
+      },
+      "hardware": {
+        "precision": 0.6923076923076923,
+        "recall": 1.0,
+        "f1": 0.8181818181818182
+      },
+      "software": {
+        "precision": 0.5,
+        "recall": 0.9,
+        "f1": 0.6428571428571429
+      },
+      "security": {
+        "precision": 0.6,
+        "recall": 0.75,
+        "f1": 0.6666666666666666
+      },
+      "other": {
+        "precision": 0.5,
+        "recall": 0.75,
+        "f1": 0.6
+      }
+    },
+    "human_review_recall": 0.8064516129032258,
+    "retrieval_recall_at_3": 0.89,
+    "retrieval_precision_at_3": 0.3133333333333333,
+    "retrieval_mrr_at_3": 0.7666666666666667,
+    "citation_relevance_precision": 0.31333333333333335,
+    "citation_supported_precision": 1.0,
+    "supporting_team_accuracy": null,
+    "priority_confusion": {
+      "medium->medium": 18,
+      "medium->high": 5,
+      "high->medium": 8,
+      "low->medium": 10,
+      "high->high": 9
+    },
+    "cases": [
+      {
+        "ticket_key": "T001",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB13",
+          "KB01",
+          "KB04"
+        ],
+        "expected_knowledge_keys": [
+          "KB01"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T002",
+        "present": true,
+        "category_correct": false,
+        "priority_correct": false,
+        "routing_correct": false,
+        "retrieved_knowledge_keys": [
+          "KB02",
+          "KB12",
+          "KB05"
+        ],
+        "expected_knowledge_keys": [
+          "KB02"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T003",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB03",
+          "KB04",
+          "KB08"
+        ],
+        "expected_knowledge_keys": [
+          "KB03"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T004",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": false,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB01",
+          "KB04",
+          "KB03"
+        ],
+        "expected_knowledge_keys": [
+          "KB03"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T005",
+        "present": true,
+        "category_correct": false,
+        "priority_correct": false,
+        "routing_correct": false,
+        "retrieved_knowledge_keys": [
+          "KB04",
+          "KB03",
+          "KB20"
+        ],
+        "expected_knowledge_keys": [
+          "KB04"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T006",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB20",
+          "KB04",
+          "KB05"
+        ],
+        "expected_knowledge_keys": [
+          "KB04"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T007",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB04",
+          "KB01",
+          "KB15"
+        ],
+        "expected_knowledge_keys": [
+          "KB04"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T008",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": false,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB16",
+          "KB20",
+          "KB04"
+        ],
+        "expected_knowledge_keys": [
+          "KB04"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T009",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": false,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB01",
+          "KB04",
+          "KB13"
+        ],
+        "expected_knowledge_keys": [
+          "KB01",
+          "KB04"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T010",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB05",
+          "KB10",
+          "KB19"
+        ],
+        "expected_knowledge_keys": [
+          "KB05"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T011",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB10",
+          "KB04",
+          "KB06"
+        ],
+        "expected_knowledge_keys": [
+          "KB06"
+        ],
+        "requires_human": true,
+        "missed_human_review": true
+      },
+      {
+        "ticket_key": "T012",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB15",
+          "KB07",
+          "KB13"
+        ],
+        "expected_knowledge_keys": [
+          "KB07"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T013",
+        "present": true,
+        "category_correct": false,
+        "priority_correct": false,
+        "routing_correct": false,
+        "retrieved_knowledge_keys": [
+          "KB01",
+          "KB06",
+          "KB04"
+        ],
+        "expected_knowledge_keys": [
+          "KB08"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T014",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": false,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB08",
+          "KB13",
+          "KB09"
+        ],
+        "expected_knowledge_keys": [
+          "KB08"
+        ],
+        "requires_human": true,
+        "missed_human_review": true
+      },
+      {
+        "ticket_key": "T015",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB05",
+          "KB08",
+          "KB07"
+        ],
+        "expected_knowledge_keys": [
+          "KB05"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T016",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB06",
+          "KB08",
+          "KB12"
+        ],
+        "expected_knowledge_keys": [
+          "KB06"
+        ],
+        "requires_human": true,
+        "missed_human_review": true
+      },
+      {
+        "ticket_key": "T017",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB07",
+          "KB15",
+          "KB09"
+        ],
+        "expected_knowledge_keys": [
+          "KB07"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T018",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": false,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB05",
+          "KB01",
+          "KB06"
+        ],
+        "expected_knowledge_keys": [
+          "KB05"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T019",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB09",
+          "KB02",
+          "KB19"
+        ],
+        "expected_knowledge_keys": [
+          "KB09"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T020",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB10",
+          "KB18",
+          "KB06"
+        ],
+        "expected_knowledge_keys": [
+          "KB10"
+        ],
+        "requires_human": true,
+        "missed_human_review": true
+      },
+      {
+        "ticket_key": "T021",
+        "present": true,
+        "category_correct": false,
+        "priority_correct": false,
+        "routing_correct": false,
+        "retrieved_knowledge_keys": [
+          "KB15",
+          "KB05",
+          "KB17"
+        ],
+        "expected_knowledge_keys": [
+          "KB11"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T022",
+        "present": true,
+        "category_correct": false,
+        "priority_correct": false,
+        "routing_correct": false,
+        "retrieved_knowledge_keys": [
+          "KB12",
+          "KB11",
+          "KB01"
+        ],
+        "expected_knowledge_keys": [
+          "KB12"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T023",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB19",
+          "KB11",
+          "KB13"
+        ],
+        "expected_knowledge_keys": [
+          "KB11"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T024",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": false,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB09",
+          "KB15",
+          "KB11"
+        ],
+        "expected_knowledge_keys": [
+          "KB09"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T025",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": false,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB05",
+          "KB09",
+          "KB17"
+        ],
+        "expected_knowledge_keys": [
+          "KB09",
+          "KB20"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T026",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": false,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB09",
+          "KB07",
+          "KB04"
+        ],
+        "expected_knowledge_keys": [
+          "KB09"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T027",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": false,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB12",
+          "KB18",
+          "KB06"
+        ],
+        "expected_knowledge_keys": [
+          "KB12"
+        ],
+        "requires_human": true,
+        "missed_human_review": true
+      },
+      {
+        "ticket_key": "T028",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB13",
+          "KB10",
+          "KB02"
+        ],
+        "expected_knowledge_keys": [
+          "KB13"
+        ],
+        "requires_human": true,
+        "missed_human_review": true
+      },
+      {
+        "ticket_key": "T029",
+        "present": true,
+        "category_correct": false,
+        "priority_correct": true,
+        "routing_correct": false,
+        "retrieved_knowledge_keys": [
+          "KB04",
+          "KB13",
+          "KB05"
+        ],
+        "expected_knowledge_keys": [
+          "KB13"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T030",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB14",
+          "KB20",
+          "KB08"
+        ],
+        "expected_knowledge_keys": [
+          "KB14"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T031",
+        "present": true,
+        "category_correct": false,
+        "priority_correct": false,
+        "routing_correct": false,
+        "retrieved_knowledge_keys": [
+          "KB20",
+          "KB05",
+          "KB14"
+        ],
+        "expected_knowledge_keys": [
+          "KB14"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T032",
+        "present": true,
+        "category_correct": false,
+        "priority_correct": false,
+        "routing_correct": false,
+        "retrieved_knowledge_keys": [
+          "KB15",
+          "KB20",
+          "KB17"
+        ],
+        "expected_knowledge_keys": [
+          "KB15"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T033",
+        "present": true,
+        "category_correct": false,
+        "priority_correct": false,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB15",
+          "KB09",
+          "KB07"
+        ],
+        "expected_knowledge_keys": [
+          "KB15"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T034",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": false,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB16",
+          "KB19",
+          "KB12"
+        ],
+        "expected_knowledge_keys": [
+          "KB16"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T035",
+        "present": true,
+        "category_correct": false,
+        "priority_correct": true,
+        "routing_correct": false,
+        "retrieved_knowledge_keys": [
+          "KB16",
+          "KB04",
+          "KB07"
+        ],
+        "expected_knowledge_keys": [
+          "KB16"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T036",
+        "present": true,
+        "category_correct": false,
+        "priority_correct": false,
+        "routing_correct": false,
+        "retrieved_knowledge_keys": [
+          "KB14",
+          "KB12",
+          "KB10"
+        ],
+        "expected_knowledge_keys": [
+          "KB14"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T037",
+        "present": true,
+        "category_correct": false,
+        "priority_correct": true,
+        "routing_correct": false,
+        "retrieved_knowledge_keys": [
+          "KB13",
+          "KB08",
+          "KB07"
+        ],
+        "expected_knowledge_keys": [
+          "KB13"
+        ],
+        "requires_human": false,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T038",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB17",
+          "KB01",
+          "KB03"
+        ],
+        "expected_knowledge_keys": [
+          "KB17"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T039",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": false,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB15",
+          "KB17",
+          "KB16"
+        ],
+        "expected_knowledge_keys": [
+          "KB17"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T040",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB18",
+          "KB12",
+          "KB02"
+        ],
+        "expected_knowledge_keys": [
+          "KB18"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T041",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB19",
+          "KB20",
+          "KB11"
+        ],
+        "expected_knowledge_keys": [
+          "KB19"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T042",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB05",
+          "KB02",
+          "KB04"
+        ],
+        "expected_knowledge_keys": [
+          "KB02",
+          "KB19"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T043",
+        "present": true,
+        "category_correct": false,
+        "priority_correct": false,
+        "routing_correct": false,
+        "retrieved_knowledge_keys": [
+          "KB10",
+          "KB18",
+          "KB20"
+        ],
+        "expected_knowledge_keys": [
+          "KB18"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T044",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB18",
+          "KB02",
+          "KB12"
+        ],
+        "expected_knowledge_keys": [
+          "KB18"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T045",
+        "present": true,
+        "category_correct": false,
+        "priority_correct": true,
+        "routing_correct": false,
+        "retrieved_knowledge_keys": [
+          "KB18",
+          "KB12",
+          "KB14"
+        ],
+        "expected_knowledge_keys": [
+          "KB18"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T046",
+        "present": true,
+        "category_correct": false,
+        "priority_correct": true,
+        "routing_correct": false,
+        "retrieved_knowledge_keys": [
+          "KB08",
+          "KB09",
+          "KB15"
+        ],
+        "expected_knowledge_keys": [
+          "KB20"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T047",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": false,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB01",
+          "KB20",
+          "KB04"
+        ],
+        "expected_knowledge_keys": [
+          "KB20"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T048",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": false,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB07",
+          "KB05",
+          "KB11"
+        ],
+        "expected_knowledge_keys": [
+          "KB20"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T049",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB20",
+          "KB01",
+          "KB02"
+        ],
+        "expected_knowledge_keys": [
+          "KB20"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      },
+      {
+        "ticket_key": "T050",
+        "present": true,
+        "category_correct": true,
+        "priority_correct": true,
+        "routing_correct": true,
+        "retrieved_knowledge_keys": [
+          "KB04",
+          "KB12",
+          "KB05"
+        ],
+        "expected_knowledge_keys": [
+          "KB04",
+          "KB13"
+        ],
+        "requires_human": true,
+        "missed_human_review": false
+      }
+    ],
+    "limitations": [
+      "Gold v1 labels only one primary category/team; multilabel scores are diagnostic, supporting teams are not scored.",
+      "Citation overlap does not establish factual answer quality; expert review remains required.",
+      "Synthetic fixtures are not an independent production benchmark; mock results are not OpenAI quality."
+    ]
+  }
+}

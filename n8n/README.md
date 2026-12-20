@@ -1,5 +1,10 @@
 # Automatyzacja ResolveAI przez n8n
 
+Od etapu ITSM `jobs/claim` wykonuje także ograniczony monitoring SLA i odzyskiwanie
+przerwanych spraw portalu. Te kroki działają przed sprawdzeniem przełącznika AI;
+SLA ma własny przełącznik. Nie wywołują SDK. Nie trzeba importować dodatkowego
+workflow ani udostępniać publicznych webhooków. Szczegóły: [architektura](../docs/architecture.md).
+
 Workflow: harmonogram co 10 sekund → odbierz jedno zadanie → analiza z trwałym ID →
 routing albo eskalacja do konsultanta. W bazie jest źródłowa kolejka i rejestr kosztów;
 n8n nie wybiera modelu, nie przechowuje klucza OpenAI i nie obchodzi polityki backendu.

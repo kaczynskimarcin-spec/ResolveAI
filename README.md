@@ -4,6 +4,36 @@ Lokalny AI Service Desk do portfolio: obsługa zgłoszeń IT, RAG na bazie firmo
 kontrolowany triage AI, historia decyzji i biznesowe KPI. FastAPI + PostgreSQL,
 interfejs HTML/CSS/JavaScript bez frameworków.
 
+## IT Service Management: portal, SLA, ewaluacja i analityka
+
+Dodano portal pracownika z rekomendacjami RAG, potwierdzeniem rozwiązania i eskalacją,
+konfigurowalne SLA, benchmark AI na 50 przypadkach oraz oddzielne KPI samoobsługi,
+SLA i kosztów. Konsola ma zwarte tabele i spójną nawigację. Bez nowych zależności.
+
+Bezpłatne demo (osobna baza, zwykłe dane pozostają nietknięte):
+
+```powershell
+docker compose up -d --wait
+.\.venv\Scripts\python.exe -m scripts.seed_demo
+.\.venv\Scripts\python.exe -m scripts.prepare_itsm_demo
+.\.venv\Scripts\python.exe -m scripts.setup_n8n --scope demo
+.\.venv\Scripts\python.exe -m scripts.run_demo
+```
+
+Pracownik: **http://127.0.0.1:8001/portal** · Konsultant: **http://127.0.0.1:8001/desk**.
+Demo blokuje płatne API. Przygotowanie jest idempotentne; pierwotne 6/20/50 fixture
+pozostaje osobne od dodatkowych scenariuszy ITSM. Zatrzymaj poprzedni proces demo
+przed ponownym uruchomieniem. Zwykła baza nie została w tym etapie zmigrowana.
+
+- [Architektura, bezpieczeństwo i definicje KPI](docs/architecture.md).
+- [Uruchomienie i scenariusz prezentacji 8–10 min](docs/demo-scenario.md).
+- [Wyniki ewaluacji i ograniczenia](docs/validation-report.md).
+
+Wyszukiwanie tekstowe pozostaje domyślne. Opcjonalny `hybrid_demo` jest lokalnym
+symulatorem adaptera embeddingów, a nie semantycznym modelem ML. Realny provider
+pozostaje kolejnym krokiem po wdrożeniu kontroli jego kosztów. Portal i konsola są
+wyłącznie lokalne; cookie pracownika nie zastępuje firmowego logowania.
+
 ## Dashboard Service Desk
 
 Po aktualizacji uruchom migrację i backend:

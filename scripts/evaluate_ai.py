@@ -25,7 +25,9 @@ def main():
             session.execute(text('SET TRANSACTION READ ONLY'))
             report=evaluate_demo(session,mode=args.mode,predictions=imported)
         data=json.dumps(report,ensure_ascii=False,indent=2)
-        if args.output: args.output.write_text(data+'\n',encoding='utf-8')
+        if args.output:
+            args.output.parent.mkdir(parents=True,exist_ok=True)
+            args.output.write_text(data+'\n',encoding='utf-8')
         else: print(data)
     finally: engine.dispose()
 

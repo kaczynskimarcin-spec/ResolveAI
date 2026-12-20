@@ -1,5 +1,9 @@
 # ResolveAI — fikcyjny korporacyjny IT Service Desk
 
+Rozszerzone demo ITSM dodaje dwa jawnie fikcyjne artykuły dla pracownika i osobny
+scenariusz SLA po terminie przez `scripts.prepare_itsm_demo`. Nie zmienia oryginalnego
+zestawu ani wzorców. Portal i scenariusz prezentacji: [instrukcja](../docs/demo-scenario.md).
+
 Wszystkie zdarzenia, czasy, dane firmy Orion Works i procedury są wymyślone.
 Zestaw służy do portfolio i późniejszej ewaluacji. Nie opisuje faktycznej firmy,
 nie zawiera prawdziwych danych pracowników ani poświadczeń i nie jest niezależnym

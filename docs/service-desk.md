@@ -1,5 +1,10 @@
 # ResolveAI Service Desk
 
+Aktualne rozszerzenia ITSM (portal, SLA, ewaluacja i nowe KPI):
+[architektura](architecture.md), [uruchomienie i prezentacja](demo-scenario.md).
+Dotychczasowe API zgłoszeń pozostaje zgodne. Samodzielne zamknięcie przez AI nie
+jest wykonywane; portal pozwala zamknąć sprawę po potwierdzeniu pracownika.
+
 Wersja do własnego użytku i portfolio, bez uwierzytelniania. Dashboard jest dostępny
 pod `/desk`, a API pod `/desk/api`. Nie jest to gotowe wdrożenie korporacyjne:
 przed udostępnieniem pracownikom potrzebne są SSO, RBAC, HTTPS, kopie zapasowe,
