@@ -12,12 +12,17 @@ flowchart LR
   API --> RAG[RAG: aktywne artykuły i filtr odbiorcy]
   RAG --> Text[GIN i wyszukiwanie tekstowe]
   RAG --> DemoVector[Opcjonalny symulator wektorów]
+  RAG --> CachedVector[Rzeczywiste wektory OpenAI: cache i cosine]
   API --> Mock[Bezpłatny mock]
   API -. jawnie włączony tryb i rezerwacja kosztu .-> SDK[Istniejący OpenAI Responses SDK]
   N8N[n8n: co 10 sekund] -->|osobny token| Worker[Odzyskiwanie portalu, monitoring SLA, kolejka triage]
   Worker --> PG
   Evaluation[Ewaluacja offline: 50 fikcyjnych wejść] --> RAG
   Evaluation --> Metrics[Porównanie z osobnym plikiem wzorców]
+  Operator -->|jawny start i budżet| Experiment[Kontrolowana ewaluacja: snapshot i rezerwacje]
+  Experiment --> SDK
+  Experiment --> Embeddings[OpenAI embeddings]
+  Embeddings --> CachedVector
 ```
 
 ## Granice danych
@@ -104,13 +109,14 @@ mapy synonimów. To **symulator adaptera, nie semantyczny model ML**. Maks. 2000
 fragmentów, 128 wymiarów, bez API, modeli do pobrania i dodatkowych instalacji.
 Indeksowanie i eksperyment wymagają oznaczonego demo. Zwykła baza zachowuje wyszukiwanie tekstowe.
 
-Przygotowany kontrakt umożliwia późniejszy provider OpenAI embeddings. Według
-[oficjalnej dokumentacji OpenAI](https://developers.openai.com/api/docs/guides/embeddings)
-embeddingi reprezentują relacje tekstów jako wektory i wymagają osobnego wywołania
-rozliczanego od wejścia. Przed ich aktywacją potrzebne są: rejestr i limity kosztów
-indeksowania/zapytań, wersjonowanie modelu, ponowna indeksacja, polityka danych oraz
-ewaluacja. Na większym korpusie należy rozważyć indeks wektorowy PostgreSQL zamiast
-skanowania JSONB w Pythonie. Nie aktywowano płatnego providera ani nie instalowano pgvector.
+Rzeczywisty provider `openai_embeddings` używa `text-embedding-3-small`, 512 wymiarów
+i oficjalnego SDK. `semantic_vectors` przechowuje wektory adresowane modelem,
+wymiarem i hashem treści, osobno od symulatora. `semantic_openai` używa cache,
+filtruje aktywność i odbiorcę, a brak aktualnego wektora daje 409 bez ukrytej opłaty.
+Jawny POST wyszukiwania lub krok kontrolowanego eksperymentu uzupełnia indeks i
+wektor zapytania dopiero po trwałej rezerwacji budżetu. Nie ma płatnego indeksowania w tle.
+Na większym korpusie należy rozważyć pgvector/ANN zamiast skanowania JSONB w Pythonie;
+nie instalowano rozszerzeń. Szczegóły: [protokół ewaluacji](controlled-evaluation.md).
 
 ## Ewaluacja i analityka
 
@@ -125,6 +131,16 @@ Brakujące predykcje obniżają wynik; duplikaty i obce klucze są odrzucane.
 Gold v1 nie zawiera pełnych wielu kategorii i zespołów wspierających, więc wynik
 multilabel jest diagnostyczny, a skuteczność wspierających pozostaje `null`.
 Zgodne cytowania nie dowodzą poprawności merytorycznej odpowiedzi.
+
+`evaluation_experiments` przechowuje osobny budżet, niepewną rezerwację, status i krok,
+snapshot wejść/wiedzy/etykiet/promptu oraz wyniki porównania tekst–semantyka.
+Planowanie i GET nie wywołują API. Każdy krok ma `expected_step` i jawną zgodę;
+blokady PostgreSQL chronią przed podwójną wysyłką. Timeout/utrata procesu nie są ponawiane.
+Raport obejmuje jakość klasyfikacji, koszty, tokeny, średni/p95 czas, ręczną ocenę rozwiązań
+i obserwowane wyniki samoobsługi. Brak ręcznej oceny pozostawia metrykę `null`.
+Domyślnie wyłączony `OPENAI_EVALUATION_ENABLED` dotyczy tylko tego modułu i ręcznego RAG;
+nie osłabia blokad portalu, n8n ani analiz demo. Eksperymenty nie są wpisami `Analysis`
+i nie są doliczane do operacyjnego KPI/ROI. API jest ograniczone do oznaczonego demo.
 
 Opcja CLI `--predictions plik.json` przyjmuje listę niezależnie przygotowanych
 wyników w poniższym formacie (poniżej tylko przykład jednego rekordu; pozostałe

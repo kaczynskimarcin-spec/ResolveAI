@@ -21,7 +21,7 @@ docker compose up -d --wait
 ```
 
 Pracownik: **http://127.0.0.1:8001/portal** · Konsultant: **http://127.0.0.1:8001/desk**.
-Demo blokuje płatne API. Przygotowanie jest idempotentne; pierwotne 6/20/50 fixture
+Demo blokuje płatną obsługę zgłoszeń; osobna ręczna ewaluacja ma domyślnie wyłączony opt-in. Przygotowanie jest idempotentne; pierwotne 6/20/50 fixture
 pozostaje osobne od dodatkowych scenariuszy ITSM. Zatrzymaj poprzedni proces demo
 przed ponownym uruchomieniem. Zwykła baza nie została w tym etapie zmigrowana.
 
@@ -30,9 +30,65 @@ przed ponownym uruchomieniem. Zwykła baza nie została w tym etapie zmigrowana.
 - [Wyniki ewaluacji i ograniczenia](docs/validation-report.md).
 
 Wyszukiwanie tekstowe pozostaje domyślne. Opcjonalny `hybrid_demo` jest lokalnym
-symulatorem adaptera embeddingów, a nie semantycznym modelem ML. Realny provider
-pozostaje kolejnym krokiem po wdrożeniu kontroli jego kosztów. Portal i konsola są
+symulatorem adaptera embeddingów, a nie semantycznym modelem ML. Rzeczywiste embeddingi
+OpenAI są dostępne w kontrolowanym eksperymencie opisanym poniżej. Portal i konsola są
 wyłącznie lokalne; cookie pracownika nie zastępuje firmowego logowania.
+
+## Semantyczny RAG i kontrolowana ewaluacja OpenAI
+
+W demo otwórz **Ewaluacja AI i RAG → Kontrolowana ewaluacja OpenAI**.
+Wybierz 1–50 przypadków i budżet do 5 USD, następnie **Przygotuj plan bez wywołań API**.
+Plan pokazuje model, liczbę wywołań i konserwatywny szacunek pełnego porównania.
+Przygotowanie planu, odczyt raportów i darmowe przyciski mock nie wykonują OpenAI.
+
+Płatny eksperyment wymaga osobnego, świadomego włączenia w **lokalnym, ignorowanym `.env`**:
+
+```dotenv
+OPENAI_EVALUATION_ENABLED=true
+# Opcjonalnie: osobny model z lokalnej tabeli zweryfikowanych cen.
+OPENAI_EVALUATION_MODEL=
+```
+
+Klient używa istniejącego `OPENAI_API_KEY`; model to powyższy override albo `OPENAI_MODEL`
+z `.env`. Klucz pozostaje na serwerze. Włącznik nie odblokowuje płatnego portalu,
+n8n, Playground ani analiz operacyjnych demo. Pozostaw `false` podczas bezpłatnej prezentacji.
+Po zaplanowaniu zaznacz zgodę i kliknij **Uruchom płatne porównanie / kontynuuj**.
+Sama zmiana konfiguracji nigdy nie uruchamia API.
+
+- Te same przypadki, zamrożony prompt i 20 artykułów fixture; dwa ramiona: PostgreSQL
+  full-text oraz kosinusowe top-3 rzeczywistych embeddingów `text-embedding-3-small`,
+  512 wymiarów. Kolejność ramion jest naprzemienna, dobór przypadków deterministyczny.
+- Jedno zbiorcze wywołanie brakujących embeddingów wiedzy i zapytań, potem dwie
+  analizy Responses na przypadek. Maksymalnie 100 analiz dla 50 przypadków.
+  Cache zależy od modelu, wymiaru i treści; symulator ma osobny cache.
+- Rezerwacja kosztu jest zapisana przed każdym wywołaniem. Limit budżetu może
+  zatrzymać eksperyment przed ukończeniem obu ramion; pokrycie pozostaje widoczne.
+  SDK nie ponawia wywołań. Po timeout/awarii niepewna rezerwacja pozostaje zachowana.
+- Przycisk zatrzymania wstrzymuje po bieżącym wywołaniu. Zamknięcie strony nie
+  anuluje już wysłanego żądania. Odświeżenie pokazuje stan, lecz nie kontynuuje API.
+  **Anuluj plan** oznacza trwale niepewny krok jako `abandoned`; nie uruchamiaj go nowym UUID
+  tylko po to, aby ponowić timeout. Przywracanie takiego kroku jest celowo zablokowane.
+- Raport JSON: klasyfikacja, routing, priorytet, F1, recall/precision/MRR@3,
+  trafność cytowań, tokeny, koszt, średni/p95 czas, wyniki i źródła każdego przypadku.
+  Koszt/czas embeddingów jest osobnym etapem, wspólnym dla porównania.
+- Rozwiązania i wynik testu samoobsługi ocenia operator w szczegółach odpowiedzi.
+  Brak oceny daje `null`, a nie sukces. To deklaracje recenzenta na fikcyjnych danych,
+  nie rzeczywiste potwierdzenia pracowników ani KPI produkcyjne. Wzorce nie trafiają do promptów.
+
+Rozwiń **Ręczny test rzeczywistego RAG dla własnego zapytania**, aby jawnie
+opłacić brakujące embeddingi aktywnych artykułów demo i własnego tekstu, w tym samym
+limicie budżetu. Nie generuje to odpowiedzi ani zgłoszenia. Ponowne użycie identycznej
+treści korzysta z cache. `retrieve(..., mode="semantic_openai")` używa tylko cache,
+respektuje aktywność i odbiorcę artykułów, a przy braku aktualnych wektorów zwraca 409.
+Nie wykonuje ukrytego API ani nie przełącza po cichu na tekst. Domyślna obsługa zgłoszeń
+zachowuje wyszukiwanie tekstowe; automatyczne finansowanie embeddingów nowych zgłoszeń
+pozostaje poza tym etapem.
+
+Nowa migracja `72cf1a8b0031` dodaje tylko `semantic_vectors` i `evaluation_experiments`.
+`scripts.run_demo` migruje osobne demo; zwykła baza nie jest przy tym modyfikowana.
+Nie dodano zależności ani pgvector. Skanowanie wektorów w Pythonie jest celowe dla
+małego lokalnego korpusu; nie jest indeksem ANN dla wdrożenia korporacyjnego.
+Metody API i zasady oceny: [protokół ewaluacji](docs/controlled-evaluation.md).
 
 ## Dashboard Service Desk
 

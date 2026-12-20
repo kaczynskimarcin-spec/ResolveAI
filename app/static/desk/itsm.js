@@ -74,6 +74,7 @@ async function loadEvaluation(){
   }),'Brak raportów. Zbuduj indeks i uruchom bezpłatną ewaluację.');
   panel.append(el('section',{id:'evaluation-detail'}));
   if(runs.length)renderEvaluation(runs[0]);
+  await mountExperiments(panel);
 }
 function renderEvaluation(run){
   const target=$('evaluation-detail');const m=run.report.metrics;

@@ -1,5 +1,10 @@
 # Uruchomienie i prezentacja ResolveAI
 
+Kontrolowane OpenAI i prawdziwe embeddingi mają osobny panel w **Ewaluacja AI i RAG**.
+Na bezpłatnej prezentacji pozostaw `OPENAI_EVALUATION_ENABLED=false`: przygotuj plan
+dla 5 z 50 przypadków, pokaż koszt i budżet oraz rozdzielenie wyników od KPI.
+Nie klikaj startu płatnego eksperymentu. [Protokół i ocena odpowiedzi](controlled-evaluation.md).
+
 Wymagane: istniejący Docker/Compose, `.venv` i zależności z `requirements.txt`.
 Nie są potrzebne npm, nowe biblioteki, modele lokalne ani instalacje systemowe.
 Polecenia w PowerShell, w katalogu repozytorium. Nie zmieniaj `DATABASE_URL` na demo.
@@ -23,7 +28,7 @@ Adresy:
 - Konsultant: **http://127.0.0.1:8001/desk**.
 - n8n: **http://localhost:5678**, workflow `ResolveAIDemoV1`.
 
-Demo ma budżety 0, płatne AI zablokowane i pusty klucz w procesie. Konfigurator
+Demo ma budżety operacyjne 0, płatną obsługę zgłoszeń zablokowaną i pusty zwykły klucz w procesie. Konfigurator
 n8n wykorzystuje osobny sekret z ignorowanego `.env`; nie kopiuj go do workflow.
 Zwykła baza i ewentualny stary proces na 8000 nie są aktualizowane przez te polecenia.
 Uruchomienie nowej wersji na zwykłej bazie wymaga osobnego `alembic upgrade head`;

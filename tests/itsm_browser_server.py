@@ -6,6 +6,7 @@ import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 os.environ['OPENAI_API_KEY']=''
+os.environ['OPENAI_EVALUATION_ENABLED']='false'
 from test_demo import DemoIntegrationTests
 
 try:

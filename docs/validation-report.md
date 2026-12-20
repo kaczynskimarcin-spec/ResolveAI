@@ -1,5 +1,34 @@
 # Raport weryfikacji ITSM — 20.12.2026
 
+## Aktualizacja: semantyczny RAG i kontrolowane OpenAI
+
+Pełna regresja: **114 testów, 113 zaliczonych, 1 świadomie pominięty test płatnego API**.
+Po końcowych zmianach ponownie przeszły **54 testy zmienionych modułów i ich regresji**.
+Nowy moduł ma 12 testów z rzeczywistym PostgreSQL/HTTP i zamockowanym SDK:
+pełne 50 przypadków × dwa ramiona (100 analiz), izolacja KPI i fixture,
+budżet przed API i po indeksowaniu, zgoda/opt-in, idempotencja, równoczesne żądania,
+timeout, zapis stanu po utracie procesu, cache, filtr pracownika i nieaktualne źródła,
+ocena rozwiązań i mianowniki wyników samoobsługi.
+
+Przeszły cztery scenariusze przeglądarkowe: Service Desk, ITSM, Playground oraz
+nowa ewaluacja. Nowy scenariusz sprawdza brak wywołań podczas pisania/ładowania,
+pojedyncze planowanie po dwukliku, wymóg zgody, blokadę serwerową wyłączonego
+opt-in i brak wznawiania po odświeżeniu. Nie korzysta z płatnego API.
+Utrata odpowiedzi HTTP ręcznego RAG zachowuje UUID próby również w sesji przeglądarki;
+ponowne kliknięcie nie tworzy automatycznie nowego płatnego żądania.
+
+Zaimplementowano prawdziwy provider embeddingów, ale **nie wykonano płatnej ewaluacji
+OpenAI ani rzeczywistego wywołania embeddingów**. Koszt tego etapu: **0 USD**.
+Nie ma jeszcze wyników jakości rzeczywistego modelu, przewagi semantyki, realnego czasu
+API ani skuteczności samoobsługi. Wartości z mocków służą wyłącznie weryfikacji kodu.
+Uruchomienie eksperymentu pozostaje osobną, ręczną decyzją operatora.
+
+Nowa migracja dotyczy osobnego demo i baz testowych. Zwykła baza nie jest migrowana;
+porównanie schematu oraz liczebności/hashów wszystkich 11 tabel potwierdza brak zmian.
+Protokół i ograniczenia: [kontrolowana ewaluacja](controlled-evaluation.md).
+
+## Poprzedni etap ITSM — zachowana baza odniesienia
+
 Środowisko lokalne Windows, istniejący PostgreSQL i n8n z Compose. Bez instalacji
 nowych zależności. Wszystkie rzeczywiste wywołania testowe dotyczyły oznaczonego demo;
 płatne OpenAI było zablokowane. Testy SDK używały mocków.
@@ -12,7 +41,7 @@ płatne OpenAI było zablokowane. Testy SDK używały mocków.
 | Współbieżność | równoczesna wysyłka, decyzja pracownika w trakcie generowania, pierwszeństwo ręcznej korekty |
 | SLA | snapshot polityki, reakcja, terminy UTC, idempotentne naruszenia, wyłączenie, brak resetu terminów |
 | Recovery | zapisany wynik po przerwaniu, eskalacja bez wyniku, brak kolejnego SDK i zachowanie rezerwacji |
-| RAG | indeks/cache, zgodność wersji, filtr odbiorcy i korpusu, cosine, brak płatnej ścieżki embeddingów |
+| RAG | indeks/cache, zgodność treści, filtr odbiorcy i korpusu, cosine; rzeczywisty SDK testowany mockami |
 | Ewaluacja | brakujące predykcje, duplikaty, błędy routingu i priorytetu, źródła, READ ONLY, zakaz użycia na zwykłej bazie |
 | KPI | oddzielne kohorty live/mock, potwierdzenie bez konsultanta, ponowne otwarcie, poprawne mianowniki SLA |
 | Regresja | CRUD, 50 równoczesnych zapisów, restart, migracje, koszty, SDK, Playground, sekrety |
@@ -20,7 +49,7 @@ płatne OpenAI było zablokowane. Testy SDK używały mocków.
 | Przeglądarka | portal → potwierdzenie → KPI → SLA → dwa raporty po 50 przypadków, XSS, podwójne kliknięcie, układ mobilny |
 | Rzeczywisty n8n | automatyczny routing główny/wspierający oraz audyt eskalacji SLA, bez ręcznego Analizuj |
 
-Pełny zestaw: **102 testy, 101 zaliczonych, 1 celowo pominięty test płatnego API**.
+Poprzedni zestaw: **102 testy, 101 zaliczonych, 1 celowo pominięty test płatnego API**.
 Zaliczone również trzy scenariusze przeglądarkowe (Service Desk, ITSM, Playground)
 oraz test rzeczywistego n8n w demo. Koszt płatnych API: **0 USD**.
 Liczności i hashe wszystkich dziesięciu istniejących tabel operacyjnych są identyczne
@@ -57,8 +86,9 @@ po edycji artykułów; należy porównywać także fingerprint korpusu.
 
 ## Pozostałe prace
 
-1. Płatny provider embeddingów dopiero z osobnym budżetem, ledgerem kosztów i oceną
-   semantyczną; ewentualny pgvector po pomiarze skali. Obecny adapter jest bezpłatną symulacją.
+1. Ręczne przeprowadzenie płatnego porównania nowym modułem po osobnej decyzji operatora
+   oraz przegląd odpowiedzi. Integracja embeddingów i osobny ledger są zaimplementowane;
+   w tym etapie nie wykonano rzeczywistych płatnych zapytań. pgvector dopiero po pomiarze skali.
 2. Niezależny firmowy zestaw z wieloma kategoriami i zespołami wspierającymi,
    testami bez poprawnych źródeł oraz oceną odpowiedzi przez eksperta.
 3. SSO/RBAC, HTTPS, retencja, backup/restore, audyt tożsamości i polityki danych
