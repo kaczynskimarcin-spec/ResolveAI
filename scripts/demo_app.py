@@ -25,9 +25,8 @@ with engine.connect() as connection:
 if marker != MARKER or seeded != 1:
     raise RuntimeError("Database is not an initialized ResolveAI demo. Run python -m scripts.seed_demo first.")
 
-BANNER = ('<div class="notice" role="alert"><strong>DEMO · FIKCYJNY SERVICE DESK</strong>'
-          '<p>Osobna baza demonstracyjna. Wszystkie zgłoszenia, procedury, czasy i KPI są symulowane '
-          'i nie trafiają do rzeczywistych KPI. Obsługa zgłoszeń używa mock. Płatna ewaluacja wymaga osobnego włączenia i ręcznego startu z budżetem.</p></div>')
+BANNER = ('<div class="demo-banner" role="note">Środowisko testowe · Fikcyjne dane i procedury. '
+          'KPI są symulowane i oddzielone od danych rzeczywistych.</div>')
 
 
 @app.middleware("http")
@@ -61,7 +60,7 @@ async def demo_guard(request, call_next):
         return JSONResponse(payload, headers={key: value for key, value in response.headers.items() if key.lower() != "content-length"})
     if response.status_code == 200 and request.url.path.rstrip("/") in {"/desk", "/playground", "/portal"}:
         body = b"".join([part async for part in response.body_iterator]).decode("utf-8")
-        body = body.replace("<main>", "<main>" + BANNER, 1)
+        body = re.sub(r'<main(?:\s[^>]*)?>',lambda match:match.group(0)+BANNER,body,count=1)
         body = body.replace("<title>", "<title>[DEMO] ", 1)
         return HTMLResponse(body, headers={key: value for key, value in response.headers.items() if key.lower() != "content-length"})
     return response

@@ -1,14 +1,70 @@
 "use strict";
 const $ = id => document.getElementById(id);
-const states = {processing:"Przygotowanie pomocy",recommended:"Materiały gotowe",handoff_required:"Wymaga konsultanta",escalated:"Przekazano do konsultanta",confirmed:"Rozwiązanie potwierdzone",operator_resolved:"Zakończone przez konsultanta",unavailable:"Zgłoszenie niedostępne"};
+const states = {processing:"Przygotowanie pomocy",recommended:"Instrukcja rozwiązania",handoff_required:"Wymaga konsultanta",escalated:"Przekazano do konsultanta",confirmed:"Rozwiązanie potwierdzone",operator_resolved:"Zakończone przez konsultanta",unavailable:"Zgłoszenie niedostępne"};
+const ticketStates = {new:'Nowe',in_progress:'W obsłudze',resolved:'Rozwiązane'};
 let busy=false, submission=null, current=null;
+const drafts=new Map();
 function node(tag,text){const item=document.createElement(tag);item.textContent=text;return item;}
-async function api(path,method="GET",body){const r=await fetch('/portal/api'+path,{method,headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});const data=await r.json();if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'Sprawdź dane formularza.');return data;}
-async function operate(fn){if(busy)return;busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);try{await fn();$('notice').hidden=true;}catch(e){$('notice').hidden=false;$('notice').textContent=e instanceof TypeError?'Brak połączenia. Ponowienie formularza zachowa identyfikator sprawy.':e.message;}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);}}
-async function list(){const cases=await api('/cases');$('cases').replaceChildren();if(!cases.length)$('cases').append(node('p','Nie masz jeszcze spraw w tej przeglądarce.'));for(const item of cases){const b=node('button',item.title||'Sprawa niedostępna');b.className='case';b.append(node('small',`${states[item.state]}${item.mock?' · MOCK · 0 USD':''}`));b.onclick=()=>operate(()=>open(item.id));$('cases').append(b);}}
-async function open(id){current=await api('/cases/'+id);const d=$('detail');d.hidden=false;d.replaceChildren(node('p',`${states[current.state]}${current.mock?' · MOCK · bez wywołania AI':''}`),node('h2',current.title||'Sprawa niedostępna'));if(current.ticket_id)d.append(node('p',`Numer zgłoszenia: #${current.ticket_id} · ${current.ticket_status}`));if(current.answer){const a=node('div',current.answer);a.className='answer';d.append(a);d.append(node('h3','Zatwierdzone materiały'));for(const source of current.sources){const s=node('div',`${source.title} · v${source.version}\n${source.excerpt}`);s.className='source';d.append(s);}}else d.append(node('p',current.state==='processing'?'Trwa przygotowanie. Odśwież sprawę za chwilę. Nie wysyłaj kolejnego zgłoszenia.':'Konsultant zweryfikuje problem. Nie wykonuj niepotwierdzonych działań ani nie przekazuj haseł.'));
- const actions=node('div','');actions.className='actions';if(current.state==='recommended'){const b=node('button','Problem rozwiązany — potwierdzam');b.id='confirm';b.onclick=()=>decide('confirm');actions.append(b);}if(['recommended','processing','handoff_required'].includes(current.state)){const b=node('button','Nadal potrzebuję pomocy');b.id='escalate';b.className='secondary';b.onclick=()=>decide('escalate');actions.append(b);}d.append(actions);}
-function decide(action){operate(async()=>{await api(`/cases/${current.id}/${action}`,'POST',{expected_revision:current.revision});await list();await open(current.id);});}
-$('issue-form').onsubmit=e=>{e.preventDefault();operate(async()=>{const f=e.target.elements,body={title:f.title.value,description:f.description.value,mock:true};const text=JSON.stringify(body);if(!submission||submission.text!==text)submission={text,id:crypto.randomUUID()};const item=await api('/cases','POST',{...body,request_id:submission.id});await list();await open(item.id);submission=null;e.target.reset();});};
-$('refresh').onclick=()=>operate(async()=>{await list();if(current)await open(current.id);});
+function message(text,error=false){$('notice').hidden=false;$('notice').textContent=text;$('notice').className=error?'error':'';$('notice').setAttribute('role',error?'alert':'status');}
+async function api(path,method="GET",body){
+  const response=await fetch('/portal/api'+path,{method,headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});
+  let data;try{data=await response.json();}catch{throw Error('Niepoprawna odpowiedź serwera. Zachowano formularz. Spróbuj ponownie później.');}
+  if(!response.ok){
+    let text=typeof data.detail==='string'?data.detail:'Sprawdź tytuł, opis i długość notatki.';
+    if(response.status===409)text+=' Zachowano wpisane dane. Odśwież sprawę przed kolejną decyzją.';
+    if(response.status===503)text='Usługa jest chwilowo niedostępna. Zachowano formularz.';
+    throw Error(text);
+  }
+  return data;
+}
+async function operate(fn){
+  if(busy)return;busy=true;
+  const buttons=Array.from(document.querySelectorAll('button'),button=>[button,button.disabled]);
+  buttons.forEach(([button])=>{button.disabled=true;});
+  $('issue-form').inert=true;$('portal-progress').hidden=false;document.querySelector('main').setAttribute('aria-busy','true');
+  $('notice').hidden=true;
+  try{await fn();}catch(error){message(error instanceof TypeError?'Brak połączenia. Ponowienie formularza zachowa identyfikator sprawy.':error.message,true);}
+  finally{busy=false;buttons.forEach(([button,disabled])=>{if(button.isConnected)button.disabled=disabled;});$('issue-form').inert=false;$('portal-progress').hidden=true;document.querySelector('main').setAttribute('aria-busy','false');}
+}
+function markCurrent(){document.querySelectorAll('.case').forEach(button=>button.setAttribute('aria-current',button.dataset.id===current?.id?'true':'false'));}
+async function list(){
+  const cases=await api('/cases');$('cases').replaceChildren();
+  if(!cases.length)$('cases').append(node('p','Nie masz jeszcze spraw w tej przeglądarce.'));
+  for(const item of cases){const button=node('button',item.title||'Sprawa niedostępna');button.className='case';button.dataset.id=item.id;button.append(node('small',`${states[item.state]||'Status niedostępny'}${item.mock?' · MOCK · 0 USD':''}`));button.onclick=()=>operate(()=>open(item.id,true));$('cases').append(button);}
+  markCurrent();
+}
+function rememberDraft(){const note=$('escalation-note');if(note&&current){if(note.value)drafts.set(current.id,note.value);else drafts.delete(current.id);}}
+async function open(id,focus=false){
+  rememberDraft();const item=await api('/cases/'+id);current=item;markCurrent();
+  const detail=$('detail');detail.hidden=false;detail.replaceChildren(node('p',`${states[item.state]||'Status niedostępny'}${item.mock?' · MOCK · bez wywołania AI':''}`),node('h2',item.title||'Sprawa niedostępna'));
+  if(item.ticket_id)detail.append(node('p',`Zgłoszenie #${item.ticket_id} · ${ticketStates[item.ticket_status]||'Status niedostępny'}`),Object.assign(node('p',item.description),{className:'case-description'}));
+  if(item.answer){
+    const answer=node('div',item.answer);answer.className='answer';detail.append(answer,node('h3','Instrukcje z bazy wiedzy'));
+    for(const source of item.sources){const sourceDetail=node('details','');sourceDetail.className='source';sourceDetail.append(node('summary',source.title+' · wersja '+source.version),node('p',source.excerpt));detail.append(sourceDetail);}
+  }else{
+    const descriptions={processing:'Przygotowujemy instrukcję. Odśwież sprawę za chwilę. Nie wysyłaj kolejnego zgłoszenia.',confirmed:'Potwierdziłeś rozwiązanie. Sprawa jest zakończona.',operator_resolved:'Konsultant zakończył obsługę tej sprawy.',escalated:'Sprawa trafiła do konsultanta. Nie musisz zgłaszać jej ponownie.',unavailable:'Ta sprawa nie jest już dostępna w tej sesji.'};
+    detail.append(node('p',descriptions[item.state]||'Brak zatwierdzonej instrukcji samoobsługi. Przekaż sprawę do konsultanta. Nie podawaj haseł ani kodów dostępu.'));
+  }
+  const actions=node('div','');actions.className='actions';
+  if(item.state==='recommended'){const button=node('button','Problem rozwiązany — potwierdzam');button.id='confirm';button.onclick=()=>decide('confirm');actions.append(button);}
+  if(['recommended','processing','handoff_required'].includes(item.state)){
+    const label=node('label','Co nadal nie działa? (opcjonalnie)');label.className='escalation-note';const note=node('textarea','');note.id='escalation-note';note.maxLength=2000;note.rows=3;note.value=drafts.get(id)||'';note.oninput=rememberDraft;label.append(note);detail.append(label);
+    const button=node('button','Nadal potrzebuję pomocy');button.id='escalate';button.className='secondary';button.onclick=()=>decide('escalate');actions.append(button);
+  }
+  const refresh=node('button','Odśwież sprawę');refresh.className='secondary';refresh.onclick=()=>operate(()=>open(id));actions.append(refresh);detail.append(actions);
+  if(focus){detail.focus();detail.scrollIntoView({block:'nearest',behavior:'smooth'});}
+}
+function decide(action){operate(async()=>{rememberDraft();const id=current.id;await api(`/cases/${id}/${action}`,'POST',{expected_revision:current.revision,note:action==='escalate'?(drafts.get(id)||''):''});drafts.delete(id);await list();await open(id);drafts.delete(id);message(action==='confirm'?'Dziękujemy za potwierdzenie rozwiązania.':'Zgłoszenie przekazano do konsultanta.');});}
+$('issue-form').onsubmit=event=>{event.preventDefault();operate(async()=>{
+  const fields=event.target.elements,body={title:fields.title.value.trim(),description:fields.description.value.trim(),mock:true};
+  if(!body.title||!body.description)throw Error('Podaj tytuł i opis problemu.');
+  const text=JSON.stringify(body);if(!submission||submission.text!==text)submission={text,id:crypto.randomUUID()};
+  const item=await api('/cases','POST',{...body,request_id:submission.id});
+  await list();await open(item.id,true);submission=null;event.target.reset();
+});};
+$('refresh').onclick=()=>operate(async()=>{await api('/session','POST');await list();if(current)await open(current.id);});
 operate(async()=>{await api('/session','POST');await list();});
+window.addEventListener('beforeunload',event=>{
+  const fields=$('issue-form').elements;
+  if(fields.title.value.trim()||fields.description.value.trim()||drafts.size){event.preventDefault();event.returnValue='';}
+});

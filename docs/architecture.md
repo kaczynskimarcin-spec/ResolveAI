@@ -25,6 +25,25 @@ flowchart LR
   Embeddings --> CachedVector
 ```
 
+## Interfejs i stan pracy
+
+Dotychczasowe zasoby HTML/CSS/JavaScript obsługują pięć głównych obszarów konsoli.
+Kolejka, analizy i SLA mają wspólną nawigację, a szczegóły zgłoszenia osobne widoki
+obsługi, rekomendacji i historii. Hash adresu odtwarza widok, także po użyciu „Wstecz”.
+Ewaluacja, Playground i diagnostyka wymagają włączenia widoczności w ustawieniach;
+`sessionStorage` zapisuje wyłącznie tę preferencję. Nie jest to mechanizm uprawnień.
+
+Formularze pamiętają bazową treść i pytają przed odrzuceniem zmian. Podczas zapisu
+widoczny jest stan ładowania, a przesłany formularz czasowo nie przyjmuje edycji.
+Odpowiedzi 409, 422, 503 i utrata połączenia zachowują wpisane dane. Próba ponowienia
+utworzenia zgłoszenia używa tego samego identyfikatora żądania. Odświeżanie w tle
+nie blokuje kontrolek; odpowiedź rozpoczęta przed nowszą operacją jest pomijana.
+Portal zachowuje roboczą notatkę eskalacji przy odświeżeniu sprawy w tej samej stronie.
+
+Zmiany nie dodają endpointów, migracji, zależności ani nowych modułów aplikacji.
+Warunki użycia modelu, budżety, walidacja źródeł i automatyzacje n8n pozostają po stronie
+istniejącego backendu. Zmiana widoku nie wykonuje generowania ani płatnego wyszukiwania.
+
 ## Granice danych
 
 - Zwykła baza pochodzi z `DATABASE_URL`. Zadanie rozwojowe nie migruje jej ani nie

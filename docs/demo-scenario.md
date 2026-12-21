@@ -1,6 +1,7 @@
 # Uruchomienie i prezentacja ResolveAI
 
-Kontrolowane OpenAI i prawdziwe embeddingi mają osobny panel w **Ewaluacja AI i RAG**.
+Kontrolowane OpenAI i prawdziwe embeddingi są dostępne przez
+**Ustawienia → Pokaż narzędzia techniczne → Narzędzia techniczne**.
 Na bezpłatnej prezentacji pozostaw `OPENAI_EVALUATION_ENABLED=false`: przygotuj plan
 dla 5 z 50 przypadków, pokaż koszt i budżet oraz rozdzielenie wyników od KPI.
 Nie klikaj startu płatnego eksperymentu. [Protokół i ocena odpowiedzi](controlled-evaluation.md).
@@ -47,16 +48,17 @@ nie wykonano go w tym etapie, aby zachować rzeczywiste dane bez zmian.
 4. **Automatyzacja L1.** W konsoli utwórz „VPN i monitor”, opis „VPN timeout,
    monitor stacji dokującej nie działa”. Nie klikaj analizy. Po zwykle 10–20 sekundach
    pokaż wynik n8n: wiele kategorii, główny zespół sieci i wsparcie Workplace.
-5. **Kontrola konsultanta.** Otwórz szczegóły. Pokaż źródła, koszty, historię n8n
-   i ręczny formularz. Skoryguj przydział z notatką, zaznacz pierwszą odpowiedź,
+5. **Kontrola konsultanta.** Otwórz szczegóły. W „Rekomendacjach” pokaż źródła
+   i koszty, w „Historii” decyzje. W „Obsłudze” skoryguj przydział z notatką, zaznacz pierwszą odpowiedź,
    dodaj czas pracy. Korekta nie zostanie nadpisana starym wynikiem AI.
-6. **SLA.** Pokaż polityki reakcji/rozwiązania i fikcyjne zgłoszenie `[DEMO SLA]`.
+6. **SLA.** W **Obsługa zgłoszeń → Terminy SLA** rozwiń politykę reakcji/rozwiązania
+   i pokaż fikcyjne zgłoszenie `[DEMO SLA]`.
    Jego daty celowo leżą sześć godzin wstecz. n8n zapisuje naruszenia i eskalację
    jednokrotnie. Zmiana polityki nie przesuwa jego terminów.
-7. **Ewaluacja RAG.** W zakładce ewaluacji porównaj raport tekstowy i hybrydowy
+7. **Ewaluacja RAG.** W narzędziach technicznych porównaj raport tekstowy i hybrydowy
    na 50 przypadkach. Pokaż błędy priorytetów i pominięte eskalacje. Nie obiecuj,
    że symulator embeddingów poprawia wyniki; tekst pozostaje domyślny.
-8. **Wartość i uczciwe KPI.** W analityce pokaż potwierdzenia pracownika, odrębną
+8. **Wartość i uczciwe KPI.** W „Raportach” pokaż potwierdzenia pracownika, odrębną
    kolumnę mock, zgodność SLA i koszty. Scenariusz oszczędności zależy od czasu bazowego
    i stawki. To demonstracja pomiaru, nie dowód realnych oszczędności firmy.
 
@@ -82,6 +84,8 @@ Zestaw testowy automatycznie zakłada i usuwa tylko własne bazy:
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 node tests/desk_browser.mjs
 node tests/itsm_browser.mjs
+node tests/ux_browser.mjs
+node tests/experiments_browser.mjs
 node tests/playground_browser.mjs
 ```
 

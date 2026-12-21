@@ -1,22 +1,17 @@
 "use strict";
 // Repository-native UI; all server content uses textContent via el().
 const itsmContent = document.querySelector('.content');
-const itsmTitles = {sla:'Terminy SLA',analytics:'Analityka biznesowa',evaluation:'Ewaluacja AI i RAG'};
+const itsmTitles = {sla:'Terminy SLA',analytics:'Raporty',evaluation:'Narzędzia techniczne'};
 window.itsmViews = {sla:loadSla,analytics:loadBusiness,evaluation:loadEvaluation};
 for (const [name,title] of Object.entries(itsmTitles)) {
-  const button=action(title,()=>showView(name),'nav');button.dataset.view=name;
-  document.querySelector('.sidebar nav').append(button);
   itsmContent.append(el('section',{id:'view-'+name,class:'view',hidden:true},el('div',{class:'page-heading'},el('div',{},el('p',{class:'eyebrow'},'SERVICE MANAGEMENT'),el('h1',{},title)))));
 }
-document.querySelector('.sidebar-bottom').prepend(el('a',{href:'/portal'},'Portal pracownika →'));
 document.querySelectorAll('.sidebar .nav').forEach(button=>{if(button.firstChild?.nodeType===Node.TEXT_NODE && button.querySelector('span'))button.firstChild.textContent='';});
-document.querySelector('#view-overview h1').textContent='Centrum operacyjne';
-document.querySelector('#view-overview .subtitle').textContent='Stan obsługi, zobowiązania i kontrola kosztów.';
 Object.assign(labels,{done:'Przypisano',leased:'Odebrano',analyzing:'Analiza',analyzed:'Wynik gotowy',escalated:'Konsultant',cancelled:'Anulowano',employee_confirmed:'Potwierdzone przez pracownika'});
 const employeeVisible=el('label',{class:'check'},el('input',{type:'checkbox',name:'employee_visible'}),' Dopuszczony do samoobsługi pracowników');
 document.querySelector('#document-form .actions').before(employeeVisible,el('p',{class:'hint'},'Publikuj tylko bezpieczne instrukcje dla pracownika. Artykuły wewnętrzne pozostają poza portalem.'));
 const settingsGrid=document.querySelector('#settings-form .form-grid');
-settingsGrid.append(selectField('rag_mode','Wyszukiwanie RAG',[['text','Tekstowe · PostgreSQL'],['hybrid_demo','Hybrydowe · symulator wektorowy DEMO']], 'text'),
+settingsGrid.append(selectField('rag_mode','Wyszukiwanie RAG',[['text','Tekstowe'],['hybrid_demo','Hybrydowe · symulacja'],['semantic_openai','Semantyczne · tylko gotowy cache']], 'text'),
   el('label',{class:'check'},el('input',{type:'checkbox',name:'sla_enabled'}),' Monitoring SLA dla nowych zgłoszeń'),
   el('label',{class:'check'},el('input',{type:'checkbox',name:'portal_live_enabled'}),' Zezwól na płatne AI w portalu (DEMO blokuje)'));
 
@@ -30,14 +25,15 @@ async function loadSla(){
   for(const policy of data.policies)body.append(el('tr',{},el('td',{},labels[policy.priority]),...['response','resolution'].map(kind=>el('td',{},el('input',{name:policy.priority+'_'+kind,type:'number',min:1,max:43200,required:true,value:policy[kind+'_minutes'],'aria-label':labels[policy.priority]+' '+kind})))));
   form.append(el('div',{class:'table-scroll'},el('table',{},el('thead',{},el('tr',{},['Priorytet','Reakcja (min)','Rozwiązanie (min)'].map(text=>el('th',{},text)))),body)),el('button',{class:'primary'},'Zapisz politykę'));
   form.onsubmit=event=>{event.preventDefault();operate(async()=>{await api('/desk/api/sla','PUT',{revision:data.revision,enabled:form.elements.enabled.checked,policies:data.policies.map(policy=>({priority:policy.priority,response_minutes:Number(form.elements[policy.priority+'_response'].value),resolution_minutes:Number(form.elements[policy.priority+'_resolution'].value)}))});await loadSla();notice('Polityka zapisana. Istniejące terminy zachowano.');});};
-  panel.append(form,el('div',{class:'section-toolbar'},el('h2',{},'Monitor terminów'),action('Sprawdź terminy',async()=>{const result=await api('/desk/api/sla/sweep','POST');await loadSla();notice(`Sprawdzono: ${result.processed} zegarów. n8n sprawdza je również automatycznie.`);})),el('div',{id:'sla-table'}));
+  trackForm(form); panel.append(el('div',{class:'section-toolbar'},el('h2',{},'Monitor terminów'),action('Sprawdź terminy',async()=>{if(!discardChanges(panel))return;const result=await api('/desk/api/sla/sweep','POST');await loadSla();notice(`Sprawdzono: ${result.processed} zegarów. n8n sprawdza je również automatycznie.`);})),el('div',{id:'sla-table'}));
   table('sla-table',['Zgłoszenie','Priorytet SLA','Reakcja do','Reakcja','Rozwiązanie do','Rozwiązanie'],data.items.map(item=>[
     action('#'+item.ticket_id+' · '+item.title,()=>openTicket(item.ticket_id),'text-button'),labels[item.policy.priority],date(item.response_due),
     badge(item.response_breached?'Po terminie':item.first_response_at?'Odpowiedziano':'Oczekuje',item.response_breached?'bad':'neutral'),date(item.resolution_due),
     badge(item.resolution_breached?'Po terminie':item.resolution_pending?'W toku':'Zakończono',item.resolution_breached?'bad':'neutral')]),'Brak zgłoszeń z zapisanym SLA. Włącz politykę i utwórz nowe zgłoszenie.');
-  const prev=action('← Poprzednie',async()=>{slaOffset=Math.max(0,slaOffset-30);await loadSla();});prev.hidden=!slaOffset;
-  const next=action('Następne →',async()=>{slaOffset+=30;await loadSla();});next.hidden=slaOffset+30>=data.total;
+  const prev=action('← Poprzednie',async()=>{if(!discardChanges(panel))return;slaOffset=Math.max(0,slaOffset-30);await loadSla();});prev.hidden=!slaOffset;
+  const next=action('Następne →',async()=>{if(!discardChanges(panel))return;slaOffset+=30;await loadSla();});next.hidden=slaOffset+30>=data.total;
   panel.append(el('div',{class:'pagination'},prev,el('span',{},`${Math.min(slaOffset+1,data.total)}–${Math.min(slaOffset+30,data.total)} z ${data.total}`),next));
+  panel.append(el('details',{class:'policy-details'},el('summary',{},'Polityka SLA'),form));
 }
 
 async function loadBusiness(){
@@ -48,6 +44,10 @@ async function loadBusiness(){
   table('self-service-table',['Wskaźnik samoobsługi','Tryb OpenAI','Tryb mock'],metricRows.map(([name,key])=>[name,format(data.self_service.live[key],4),format(data.self_service.mock[key],4)]),'Brak danych.');
   panel.append(el('h2',{},'SLA i obsługa'),el('div',{id:'business-sla-table'}));
   table('business-sla-table',['Wskaźnik','Wartość','Podstawa'],[
+    ['Szacowane oszczędności netto',usd(existing.estimated_net_savings_usd),'Scenariusz: czas bazowy minus ewidencja, po kosztach AI'],
+    ['Szacowane oszczędności brutto',usd(existing.estimated_gross_savings_usd),'Nie jest pomiarem rzeczywistej redukcji kosztów'],
+    ['Szacowany zaoszczędzony czas',existing.estimated_saved_minutes==null?'—':format(existing.estimated_saved_minutes)+' min','Tylko zgłoszenia z ewidencją pracy'],
+    ['Średni czas do rozwiązania',existing.average_resolution_minutes==null?'—':format(existing.average_resolution_minutes)+' min','Czas kalendarzowy'],
     ['Zgodność reakcji',data.sla.response_compliance_percent==null?'—':format(data.sla.response_compliance_percent)+'%',`${data.sla.response_met} / ${data.sla.response_measured} zmierzonych`],
     ['Zgodność rozwiązania',data.sla.resolution_compliance_percent==null?'—':format(data.sla.resolution_compliance_percent)+'%',`${data.sla.resolution_met} / ${data.sla.resolution_measured} zmierzonych`],
     ['Otwarte po terminie reakcji / rozwiązania',`${data.sla.overdue_response} / ${data.sla.overdue_resolution}`,`${data.sla.tracked} zegarów; stare zgłoszenia bez SLA są wyłączone`],
@@ -59,6 +59,30 @@ async function loadBusiness(){
   ],'Brak danych.');
   panel.append(el('p',{class:'hint'},'Nie sumuj scenariusza samoobsługi z oszczędnościami ewidencji czasu. Brak danych daje „—”. Wskaźniki są liczone od początku działania tej bazy.'));
 }
+
+// Settings stay in their existing form/API; related controls get clear sections.
+const configurationGroups=[
+  ['Automatyzacja obsługi',['automation_enabled','automation_mock','auto_route','sla_enabled']],
+  ['Rekomendacje i wiedza',['system_prompt','confidence_threshold','max_output_tokens','rag_mode']],
+  ['Koszty i dostęp do modelu',['live_enabled','portal_live_enabled','daily_budget_usd','request_cap_usd']],
+  ['Założenia raportowania',['baseline_minutes','hourly_cost_usd']]
+];
+const settingsHints=Array.from(document.querySelectorAll('#settings-form > p.hint'));
+document.querySelector('#settings-form h2').textContent='Konfiguracja';
+for(const [title,fields] of configurationGroups){
+  const fieldset=el('fieldset',{class:'settings-group'},el('legend',{},title));
+  const grid=el('div',{class:'form-grid'});
+  for(const name of fields){const field=document.querySelector(`#settings-form [name=${name}]`);if(field){const label=field.closest('label');if(name==='system_prompt')label.classList.add('wide');grid.append(label);}}
+  fieldset.append(grid);
+  if(title==='Rekomendacje i wiedza')fieldset.append(settingsHints[0]);
+  if(title==='Założenia raportowania'){
+    settingsHints[1].textContent='0 oznacza brak podstaw do wyceny oszczędności. Wyliczenia są scenariuszem opartym na ewidencji czasu.';
+    fieldset.append(settingsHints[1]);
+  }
+  document.querySelector('#settings-form button.primary').before(fieldset);
+}
+settingsGrid.remove();
+document.getElementById('view-settings').append(document.querySelector('.technical-switch'));
 
 async function loadEvaluation(){
   const panel=$('view-evaluation');panel.querySelectorAll(':scope > :not(.page-heading)').forEach(item=>item.remove());

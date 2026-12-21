@@ -3,8 +3,10 @@ import {browserScenario,until} from './browser_harness.mjs';
 
 await browserScenario('tests/itsm_browser_server.py',async({origin,evaluate,navigate,requests,screenshot})=>{
   await navigate('/desk');
-  await until(()=>evaluate("document.querySelectorAll('.metric').length===8 && !state.busy"),'desk');
-  await evaluate("document.querySelector('[data-view=evaluation]').click()");
+  await until(()=>evaluate("document.querySelectorAll('.metric').length===4 && !state.busy"),'desk');
+  await evaluate("document.querySelector('[data-view=settings]').click()");
+  await until(()=>evaluate("state.view==='settings' && !state.busy"),'settings');
+  await evaluate("if(!state.technical)document.getElementById('technical-toggle').click();document.querySelector('[data-view=evaluation]').click()");
   await until(()=>evaluate("document.getElementById('experiment-count') && !state.busy"),'experiment form');
   const paid=()=>requests.filter(r=>r.method==='POST'&&(/\/advance$|\/semantic-search$/.test(r.url)));
   assert.equal(paid().length,0,'Entering evaluation never invokes paid API');
@@ -34,7 +36,7 @@ await browserScenario('tests/itsm_browser_server.py',async({origin,evaluate,navi
   assert.equal(runs.length,1);assert.equal(runs[0].step,0);assert.equal(runs[0].charged_usd,0);
   await screenshot('resolveai-controlled-evaluation.png');
   await navigate('/desk');
-  await until(()=>evaluate("document.querySelectorAll('.metric').length===8 && !state.busy"),'reloaded');
+  await until(()=>evaluate("document.querySelectorAll('.metric').length===4 && !state.busy"),'reloaded');
   await evaluate("document.querySelector('[data-view=evaluation]').click()");
   await until(()=>evaluate("document.getElementById('experiment-count') && !state.busy"),'restored list');
   assert.equal(paid().length,1,'Reload never resumes paid work');

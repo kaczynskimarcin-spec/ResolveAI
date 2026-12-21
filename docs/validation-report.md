@@ -1,4 +1,44 @@
-# Raport weryfikacji ITSM — 20.12.2026
+# Raport weryfikacji ITSM — 21.12.2026
+
+## Audyt funkcjonalny i redesign UX/UI
+
+Zachowano istniejące API, schemat bazy, zależności i workflow n8n. Konsola ma pięć
+głównych obszarów; analizy i SLA są częścią obsługi zgłoszeń. Narzędzia deweloperskie
+ukryto za preferencją w ustawieniach. Portal i konsola korzystają ze spójnej typografii,
+stonowanej kolorystyki, zwartych tabel i czytelnych formularzy. Przejrzano zrzuty
+ekranów z rzeczywistego Chrome na komputerze i przy szerokości 390 px.
+
+| Obszar | Zweryfikowany przepływ i poprawki |
+| --- | --- |
+| Nawigacja | pięć obszarów, wspólne podzakładki, historia adresu, skrót do treści i fokus, narzędzia domyślnie ukryte |
+| Zgłoszenia | tworzenie, natywna walidacja, Enter/reset filtrów, status/priorytet/eskalacje, paginacja, brak duplikatu po utracie odpowiedzi POST |
+| Konsultant | zatwierdzenie i odrzucenie rekomendacji mock, źródła, główny i wspierające zespoły, walidacja przydziału, eskalacja, czas pracy i pierwsza odpowiedź |
+| Historia | czytelne nazwy decyzji i notatki; surowe payloady dostępne tylko w widoku technicznym |
+| Formularze | anulowanie zamknięcia/nawigacji z niezapisanymi zmianami; 409, 422, 503, utrata sieci i niepoprawny JSON zachowują edycję |
+| Ładowanie | widoczny stan zapisu, przywrócenie edycji po błędzie; polling nie blokuje kontrolek i pomija spóźnioną odpowiedź sprzed nowszej operacji |
+| Baza wiedzy | dodanie, edycja, archiwizacja, widoczność dla pracownika, wyszukiwanie, usunięcie, korekta strony po usunięciu ostatniego wiersza |
+| Portal | pojedynczy POST po dwukliku, zatwierdzone instrukcje, potwierdzenie rozwiązania, eskalacja z notatką, zachowanie notatki po awarii/odświeżeniu, brak potwierdzenia ryzykownego MFA |
+| SLA i raporty | zapis polityki, monitor i sprawdzenie terminów; osobne kohorty OpenAI/mock, potwierdzenia pracownika, ewidencja czasu i scenariusze oszczędności |
+| Ustawienia | grupowanie pól, zapis i zachowanie istniejącego trybu semantycznego, zespoły i archiwizacja, konflikt wersji bez utraty promptu |
+| Narzędzia | dwa bezpłatne raporty po 50 przypadków; planowanie ewaluacji, zgoda, blokada opt-in przed SDK, brak automatycznego startu/wznowienia i stabilny UUID po utracie odpowiedzi |
+| Regresja | istniejący Playground, bezpieczne renderowanie treści, siedem widoków konsoli bez poziomego przepełnienia strony na telefonie |
+
+Pełna regresja backendu: **118 testów, 117 zaliczonych, 1 płatny celowo pominięty**.
+Scenariusze przeglądarkowe są uruchamiane przez `desk_browser.mjs`, `itsm_browser.mjs`,
+`ux_browser.mjs`, `experiments_browser.mjs` i `playground_browser.mjs` w katalogu `tests`.
+Testy modyfikujące dane korzystają z własnych tymczasowych baz, usuwanych po zakończeniu.
+Playground używa mocka oraz przechwyconych odpowiedzi HTTP. Koszt OpenAI tego etapu: **0 USD**.
+
+Porównanie liczności, hashów wszystkich tabel i definicji kolumn potwierdziło brak
+zmian w zwykłej bazie oraz w istniejącym demo. Po restarcie wyłącznie procesu demo
+odczyty `/health`, `/desk`, `/portal` i stylów zwróciły HTTP 200; oznaczenie fikcyjnych
+danych pozostało widoczne. PostgreSQL i n8n zachowały stan `healthy`.
+
+Audyt obejmuje wymienione scenariusze, a nie formalną certyfikację dostępności,
+test obciążenia ani pełną macierz silników przeglądarek. Widoczność narzędzi nie
+zastępuje autoryzacji; lokalny charakter wersji portfolio pozostaje bez zmian.
+
+## Poprzedni etap: procedury samoobsługi
 
 ## Aktualizacja: procedury samoobsługi po rzeczywistej ewaluacji
 

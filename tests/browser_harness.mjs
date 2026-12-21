@@ -30,7 +30,7 @@ export async function browserScenario(fixture,run){
   cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++sequence;pending.set(id,{resolve,reject});socket.send(JSON.stringify({id,method,params}));});
   socket.onmessage=event=>{const message=JSON.parse(event.data);if(message.id){const callback=pending.get(message.id);pending.delete(message.id);message.error?callback.reject(Error(message.error.message)):callback.resolve(message.result);}if(message.method==='Runtime.exceptionThrown')exceptions.push(message.params.exceptionDetails.text);if(message.method==='Network.requestWillBeSent')requests.push({method:message.params.request.method,url:message.params.request.url});};
   const evaluate=async expression=>{const response=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(response.exceptionDetails)throw Error(response.exceptionDetails.text);return response.result.value;};
-  const ready=()=>until(()=>evaluate("document.querySelectorAll('button:disabled').length===0"),'operation');
+  const ready=()=>until(()=>evaluate("document.querySelector('[aria-busy=true]')===null"),'operation');
   const navigate=async route=>{await cdp('Page.navigate',{url:origin+route});await until(()=>evaluate(`location.pathname===${JSON.stringify(route)} && document.readyState==='complete'`),'navigation');};
   const screenshot=async name=>{const shot=await cdp('Page.captureScreenshot',{format:'png'});await writeFile(path.join(os.tmpdir(),name),Buffer.from(shot.data,'base64'));};
   await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');

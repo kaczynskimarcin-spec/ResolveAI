@@ -1,8 +1,10 @@
 <!doctype html>
 <html lang="pl">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ResolveAI · Portal pracownika</title><link rel="stylesheet" href="/portal/assets/portal.css"><script src="/portal/assets/portal.js" defer></script></head>
-<body><header><a href="/portal">ResolveAI <span>Portal pracownika</span></a><a href="/desk">Konsola Service Desk →</a></header>
-<main><p class="eyebrow">IT SELF-SERVICE</p><h1>Jak możemy pomóc?</h1><p>Opisz problem. Otrzymasz materiały z zatwierdzonej bazy wiedzy lub pomoc konsultanta.</p>
-<p class="scope">Wersja lokalna portfolio. Sesja tej przeglądarki nie jest logowaniem firmowym. Domyślnie działa bezpłatny mock; nie wpisuj sekretów.</p>
-<div id="notice" role="status" hidden></div><div class="columns"><section><h2>Zgłoś problem</h2><form id="issue-form"><label>Tytuł<input name="title" required maxlength="100"></label><label>Co się stało i jak wpływa na pracę?<textarea name="description" required maxlength="20000" rows="7"></textarea></label><button id="submit">Znajdź pomoc</button></form></section><section><div class="section-heading"><h2>Moje sprawy</h2><button id="refresh" class="secondary">Odśwież</button></div><div id="cases">Ładowanie…</div></section></div>
-<section id="detail" hidden aria-live="polite"></section></main><footer>ResolveAI · Lokalna wersja demonstracyjna · Potwierdzenie pracownika jest wymagane do zamknięcia.</footer></body></html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ResolveAI · Centrum pomocy</title><link rel="stylesheet" href="/portal/assets/portal.css"><script src="/portal/assets/portal.js" defer></script></head>
+<body><a class="skip-link" href="#portal-main">Przejdź do treści</a><header><a class="brand" href="/portal">ResolveAI <span>Centrum pomocy IT</span></a><a href="#my-cases">Moje zgłoszenia</a></header>
+<main id="portal-main"><div class="page-heading"><h1>Centrum pomocy IT</h1><p>Opisz problem, sprawdź instrukcje i śledź status zgłoszenia.</p></div>
+<div id="notice" role="status" hidden></div><div id="portal-progress" role="status" hidden>Ładowanie…</div>
+<div class="columns"><section aria-labelledby="issue-heading"><h2 id="issue-heading">Nowe zgłoszenie</h2><form id="issue-form"><label>Tytuł<input name="title" required maxlength="100" placeholder="Krótko opisz problem"></label><label>Opis problemu<textarea name="description" required maxlength="20000" rows="6" placeholder="Co nie działa? Od kiedy? Czy problem uniemożliwia pracę? Jakie kroki już wykonano?"></textarea></label><p class="hint">Nie wpisuj haseł, kodów dostępu ani danych poufnych.</p><button id="submit">Znajdź pomoc</button></form></section>
+<section id="my-cases" aria-labelledby="cases-heading"><div class="section-heading"><h2 id="cases-heading">Moje zgłoszenia</h2><button id="refresh" class="secondary">Odśwież</button></div><p class="hint">Zgłoszenia zapisane w sesji tej przeglądarki.</p><div id="cases">Ładowanie zgłoszeń…</div></section></div>
+<section id="detail" hidden aria-live="polite" tabindex="-1"></section>
+</main><footer><span>ResolveAI · Edycja lokalna</span><span>Rozwiązanie wymaga potwierdzenia pracownika lub konsultanta.</span></footer></body></html>

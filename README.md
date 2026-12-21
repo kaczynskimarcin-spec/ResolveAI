@@ -4,6 +4,24 @@ Lokalny AI Service Desk do portfolio: obsługa zgłoszeń IT, RAG na bazie firmo
 kontrolowany triage AI, historia decyzji i biznesowe KPI. FastAPI + PostgreSQL,
 interfejs HTML/CSS/JavaScript bez frameworków.
 
+## Nawigacja i obsługa
+
+Konsola ma pięć głównych obszarów: **Przegląd**, **Obsługa zgłoszeń**, **Baza wiedzy**,
+**Raporty** i **Ustawienia**. W obsłudze zgłoszeń znajdują się kolejka, rejestr analiz
+i monitor SLA. Szczegóły sprawy dzielą się na obsługę, rekomendacje i historię.
+Filtry można zatwierdzać klawiszem Enter i wyczyścić jednym przyciskiem.
+
+**Ustawienia → Pokaż narzędzia techniczne** udostępnia ewaluację, Playground,
+dokumentację API i szczegóły diagnostyczne. Wybór jest zapamiętany w sesji przeglądarki.
+To porządkowanie widoku, a nie autoryzacja: aplikacja nadal jest przeznaczona wyłącznie
+do lokalnego użytku. Wybór bezpłatnej symulacji lub płatnej analizy pozostaje jawny;
+zmiana zakładki ani ustawień nie uruchamia modelu.
+
+Formularze chronią niezapisane zmiany przy zamykaniu i nawigacji. Zapis pokazuje stan
+ładowania, błędy połączenia i konflikty wersji zachowują edycję, a odświeżanie kolejki
+w tle nie blokuje przycisków. Portal pozwala potwierdzić rozwiązanie albo przekazać
+sprawę konsultantowi z opisem tego, co nadal nie działa. Sam routing nie jest rozwiązaniem.
+
 ## IT Service Management: portal, SLA, ewaluacja i analityka
 
 Dodano portal pracownika z rekomendacjami RAG, potwierdzeniem rozwiązania i eskalacją,
@@ -36,7 +54,7 @@ wyłącznie lokalne; cookie pracownika nie zastępuje firmowego logowania.
 
 ## Semantyczny RAG i kontrolowana ewaluacja OpenAI
 
-W demo otwórz **Ewaluacja AI i RAG → Kontrolowana ewaluacja OpenAI**.
+W demo otwórz **Ustawienia → Pokaż narzędzia techniczne → Narzędzia techniczne → Kontrolowana ewaluacja OpenAI**.
 Wybierz 1–50 przypadków i budżet do 5 USD, następnie **Przygotuj plan bez wywołań API**.
 Plan pokazuje model, liczbę wywołań i konserwatywny szacunek pełnego porównania.
 Przygotowanie planu, odczyt raportów i darmowe przyciski mock nie wykonują OpenAI.
@@ -394,6 +412,10 @@ z obsługą WebSocket oraz Chrome/Edge/Chromium, bez instalowania pakietów:
 
 ```powershell
 node tests/playground_browser.mjs
+node tests/desk_browser.mjs
+node tests/itsm_browser.mjs
+node tests/ux_browser.mjs
+node tests/experiments_browser.mjs
 ```
 
 Można ustawić `PLAYGROUND_BROWSER` na ścieżkę do Chromium. Test uruchamia
