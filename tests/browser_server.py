@@ -1,4 +1,4 @@
-"""Disposable database + server for browser tests: desk, demo or pilot. Exits cleanly on stdin EOF."""
+"""Disposable database + server for browser tests: desk, demo, showcase (demo as run_demo starts it) or pilot. Exits cleanly on stdin EOF."""
 import json
 import os
 from pathlib import Path
@@ -11,7 +11,7 @@ os.environ["OPENAI_EVALUATION_ENABLED"] = "false"
 kind = sys.argv[1]
 if kind == "desk":
     from test_desk import DeskTests as fixture
-elif kind == "demo":
+elif kind in {"demo", "showcase"}:
     from test_demo import DemoIntegrationTests as fixture
 elif kind == "pilot":
     from test_pilot import PilotTests as fixture
@@ -19,7 +19,12 @@ else:
     raise SystemExit("Unknown fixture: " + kind)
 
 try:
+    if kind == "showcase":
+        os.environ["RESOLVEAI_WORKER"] = "true"
     fixture.setUpClass()
+    if kind == "showcase":
+        from scripts.run_demo import prepare_showcase
+        prepare_showcase(fixture.url)
     if kind == "pilot":
         fixture("test_authentication_csrf_roles_and_private_tools").setUp()
         url = fixture.origin

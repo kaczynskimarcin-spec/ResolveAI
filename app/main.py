@@ -27,7 +27,8 @@ from app.auth import authorize, router as auth_router, ASSETS as AUTH_ASSETS
 from app.config import environment
 from starlette.middleware.sessions import SessionMiddleware
 import os
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 
 
 @asynccontextmanager
@@ -58,7 +59,16 @@ async def lifespan(application):
             head=ScriptDirectory.from_config(Config(str(ROOT/'alembic.ini'))).get_current_head()
             if connection.scalar(text('SELECT version_num FROM alembic_version'))!=head:
                 raise RuntimeError('Run the controlled migration procedure before starting this application version.')
-    yield
+    from app.services import worker
+    if not worker.enabled():
+        yield
+        return
+    from app.database import SessionLocal
+    task = asyncio.create_task(worker.run_forever(SessionLocal))
+    try: yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError): await task
 
 app = FastAPI(dependencies=[Depends(authorize)],lifespan=lifespan,
               docs_url=None if environment()=='pilot' else '/docs',
