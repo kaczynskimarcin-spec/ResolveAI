@@ -34,8 +34,7 @@ async def local_only(request, call_next):
         origin = request.headers.get("origin")
         expected = urlsplit(str(request.base_url))
         supplied = urlsplit(origin) if origin else None
-        if request.headers.get("sec-fetch-site") == "cross-site" or (supplied and (supplied.scheme, supplied.netloc) != (expected.scheme, expected.netloc)):
-            return JSONResponse({"detail": "Cross-origin writes are not allowed."}, status_code=403)
+        foreign = request.headers.get("sec-fetch-site") == "cross-site" or (supplied and (supplied.scheme, supplied.netloc) != (expected.scheme, expected.netloc))
         if request.url.path.startswith(("/desk/api", "/portal/api", "/auth", "/tickets", "/playground")):
             # Read at most 256 KiB, including chunked bodies with no Content-Length.
             body = bytearray()
@@ -44,6 +43,9 @@ async def local_only(request, call_next):
                 if len(body) > 262144:
                     return JSONResponse({"detail": "Request too large."}, status_code=413)
             request._body = bytes(body)
+        # Refused only after the bounded read: closing with unread data resets the connection and hides this answer.
+        if foreign:
+            return JSONResponse({"detail": "Cross-origin writes are not allowed."}, status_code=403)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
