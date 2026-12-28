@@ -40,7 +40,10 @@ Pomiar powtórzysz poleceniem `scripts.evaluate_ai` ([przewodnik](walkthrough.md
 ## Próba z OpenAI
 
 Pięć przypadków, dziesięć odpowiedzi: kategoria, zespół i priorytet poprawne 5/5 w obu wariantach wyszukiwania.
-Próba jest zbyt mała, by wnioskować o skuteczności. [Wnioski](controlled-evaluation.md#dopracowanie-wiedzy-na-podstawie-rzeczywistej-próby).
+Próba jest zbyt mała, by wnioskować o skuteczności.
+
+Przepływ portalu z `--ai` sprawdzono na jednym zgłoszeniu VPN (`gpt-6-luna`): właściwa kategoria, zespół i artykuł,
+odpowiedź po 11 s, koszt 0,0006 USD. [Wnioski](controlled-evaluation.md#dopracowanie-wiedzy-na-podstawie-rzeczywistej-próby).
 
 ## Ograniczenia
 
