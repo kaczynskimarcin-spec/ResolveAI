@@ -11,9 +11,9 @@ Object.assign(labels,{done:'Przypisano',leased:'Odebrano',analyzing:'Analiza',an
 const employeeVisible=el('label',{class:'check'},el('input',{type:'checkbox',name:'employee_visible'}),' Dopuszczony do samoobsługi pracowników');
 document.querySelector('#document-form .actions').before(employeeVisible,el('p',{class:'hint'},'Publikuj tylko bezpieczne instrukcje dla pracownika. Artykuły wewnętrzne pozostają poza portalem.'));
 const settingsGrid=document.querySelector('#settings-form .form-grid');
-settingsGrid.append(selectField('rag_mode','Wyszukiwanie RAG',[['text','Tekstowe'],['hybrid_demo','Hybrydowe · symulacja'],['semantic_openai','Semantyczne · tylko gotowy cache']], 'text'),
-  el('label',{class:'check'},el('input',{type:'checkbox',name:'sla_enabled'}),' Monitoring SLA dla nowych zgłoszeń'),
-  el('label',{class:'check'},el('input',{type:'checkbox',name:'portal_live_enabled'}),' Zezwól na płatne AI w portalu (DEMO blokuje)'));
+settingsGrid.append(selectField('rag_mode','Dobór artykułów',[['text','Tekstowy'],['hybrid_demo','Hybrydowe · symulacja'],['semantic_openai','Semantyczne · tylko gotowy cache']], 'text'),
+  el('label',{class:'check'},el('input',{type:'checkbox',name:'sla_enabled'}),el('span',{},'Pilnuj terminów SLA',el('small',{},'Dotyczy nowych zgłoszeń. Czasy ustawisz w zakładce Terminy SLA.'))),
+  el('label',{class:'check'},el('input',{type:'checkbox',name:'portal_live_enabled'}),el('span',{},'Zezwól na płatne AI w portalu',el('small',{},'Środowisko demo zawsze blokuje płatne wywołania.'))));
 
 let slaOffset=0;
 async function loadSla(){
@@ -33,21 +33,30 @@ async function loadSla(){
   table('sla-table',['Zgłoszenie','Priorytet SLA','Reakcja do','Reakcja','Rozwiązanie do','Rozwiązanie'],data.items.map(item=>[
     action('#'+item.ticket_id+' · '+item.title,()=>openTicket(item.ticket_id),'text-button'),labels[item.policy.priority],date(item.response_due),
     badge(item.response_breached?'Po terminie':item.first_response_at?'Odpowiedziano':'Oczekuje',item.response_breached?'bad':'neutral'),date(item.resolution_due),
-    badge(item.resolution_breached?'Po terminie':item.resolution_pending?'W toku':'Zakończono',item.resolution_breached?'bad':'neutral')]),'Brak zgłoszeń z zapisanym SLA. Włącz politykę i utwórz nowe zgłoszenie.');
+    badge(item.resolution_breached?'Po terminie':item.resolution_pending?'W toku':'Zakończono',item.resolution_breached?'bad':'neutral')]),'Brak zgłoszeń z terminem. Włącz SLA poniżej — terminy dostaną nowe zgłoszenia.');
   const prev=action('← Poprzednie',async()=>{if(!discardChanges(panel))return;slaOffset=Math.max(0,slaOffset-30);await loadSla();});prev.hidden=!slaOffset;
   const next=action('Następne →',async()=>{if(!discardChanges(panel))return;slaOffset+=30;await loadSla();});next.hidden=slaOffset+30>=data.total;
-  panel.append(el('div',{class:'pagination'},prev,el('span',{},`${Math.min(slaOffset+1,data.total)}–${Math.min(slaOffset+30,data.total)} z ${data.total}`),next));
-  panel.append(el('details',{class:'policy-details'},el('summary',{},'Polityka SLA'),form));
+  panel.append(el('div',{class:'pagination',hidden:!data.total},prev,el('span',{},`${Math.min(slaOffset+1,data.total)}–${Math.min(slaOffset+30,data.total)} z ${data.total}`),next));
+  panel.append(el('details',{class:'policy-details'},el('summary',{},'Czasy reakcji i rozwiązania'),form));
 }
 
 async function loadBusiness(){
   const [data,existing]=await Promise.all([api('/desk/api/analytics'),api('/desk/api/overview')]);
   const panel=$('view-analytics');panel.querySelectorAll(':scope > :not(.page-heading)').forEach(item=>item.remove());
-  panel.append(el('p',{class:'scope-label'},data.synthetic?'DANE SYMULOWANE · ta baza jest wyłącznie demonstracyjna':'DANE OPERACYJNE · mock pozostaje w osobnej kohorcie'),el('p',{class:'hint'},'Samoobsługa wymaga potwierdzenia pracownika. Sama analiza i routing nie są rozwiązaniem. Oszczędności są scenariuszem, nie dowodem redukcji kosztów.'),el('div',{id:'self-service-table'}));
+  const service=data.synthetic?data.self_service.mock:data.self_service.live;
+  const percent=value=>value==null?'—':format(value)+'%';
+  const tiles=[['Rozwiązane w terminie',percent(data.sla.resolution_compliance_percent),`${data.sla.resolution_met} z ${data.sla.resolution_measured} zmierzonych`],
+    ['Średni czas do rozwiązania',existing.average_resolution_minutes==null?'—':format(existing.average_resolution_minutes/60)+' godz.','Od zgłoszenia do zamknięcia'],
+    ['Rozwiązane samodzielnie',format(service.confirmed_without_consultant,0),`${service.submitted} spraw z portalu`],
+    ['Szacowana oszczędność',existing.estimated_net_savings_usd==null?'—':format(existing.estimated_net_savings_usd,0)+' USD','Scenariusz, po kosztach AI']];
+  panel.append(el('div',{class:'metrics'},tiles.map(([title,value,note])=>el('div',{class:'metric'},el('span',{class:'metric-label'},title),el('span',{class:'metric-value'},value),el('span',{class:'metric-note'},note)))));
+  const details=(title,...children)=>{const box=el('details',{class:'definitions'},el('summary',{},title),children);panel.append(box);};
+  panel.append(el('p',{class:'scope-label'},data.synthetic?'DANE SYMULOWANE · ta baza jest wyłącznie demonstracyjna':'DANE OPERACYJNE · mock pozostaje w osobnej kohorcie'),el('p',{class:'hint'},'Samoobsługa wymaga potwierdzenia pracownika. Sama analiza i routing nie są rozwiązaniem. Oszczędności są scenariuszem, nie dowodem redukcji kosztów.'));
+  details('Samoobsługa — szczegóły',el('div',{id:'self-service-table'}));
   const metricRows=[['Sprawy portalu','submitted'],['Potwierdzone przez pracownika','employee_confirmed'],['Potwierdzone bez konsultanta','confirmed_without_consultant'],['Przekazane do konsultanta','escalated'],['Potwierdzenia / wszystkie sprawy (%)','confirmation_percent'],['Bez konsultanta / wszystkie sprawy (%)','unassisted_percent'],['Szacowane uniknięte minuty L1','estimated_avoided_l1_minutes'],['Scenariusz oszczędności brutto (USD)','scenario_gross_savings_usd'],['Koszt / rezerwacje portalu (USD)','ai_committed_usd'],['Scenariusz oszczędności netto (USD)','scenario_net_savings_usd']];
   const operational=data.data_scope==='operational';
-  table('self-service-table',operational?['Wskaźnik samoobsługi','Dane operacyjne']:['Wskaźnik samoobsługi','Tryb OpenAI','Tryb mock'],metricRows.map(([name,key])=>operational?[name,format(data.self_service.live[key],4)]:[name,format(data.self_service.live[key],4),format(data.self_service.mock[key],4)]),'Brak danych.');
-  panel.append(el('h2',{},'SLA i obsługa'),el('div',{id:'business-sla-table'}));
+  table('self-service-table',operational?['Wskaźnik samoobsługi','Dane operacyjne']:['Wskaźnik samoobsługi','OpenAI','Symulacja'],metricRows.map(([name,key])=>operational?[name,format(data.self_service.live[key],4)]:[name,format(data.self_service.live[key],4),format(data.self_service.mock[key],4)]),'Brak danych.');
+  details('SLA, czas pracy i koszty — szczegóły',el('div',{id:'business-sla-table'}));
   table('business-sla-table',['Wskaźnik','Wartość','Podstawa'],[
     ['Szacowane oszczędności netto',usd(existing.estimated_net_savings_usd),'Scenariusz: czas bazowy minus ewidencja, po kosztach AI'],
     ['Szacowane oszczędności brutto',usd(existing.estimated_gross_savings_usd),'Nie jest pomiarem rzeczywistej redukcji kosztów'],
@@ -73,7 +82,9 @@ const configurationGroups=[
   ['Założenia raportowania',['baseline_minutes','hourly_cost_usd']]
 ];
 const settingsHints=Array.from(document.querySelectorAll('#settings-form > p.hint'));
-document.querySelector('#settings-form h2').textContent='Konfiguracja';
+document.querySelector('#settings-form h2').textContent='Podstawowe';
+const advancedSettings=el('details',{class:'advanced'},el('summary',{},'Zaawansowane: instrukcje dla AI, koszty i założenia raportów'));
+document.querySelector('#settings-form .form-footer').before(advancedSettings);
 for(const [title,fields] of configurationGroups){
   const fieldset=el('fieldset',{class:'settings-group'},el('legend',{},title));
   const grid=el('div',{class:'form-grid'});
@@ -84,7 +95,7 @@ for(const [title,fields] of configurationGroups){
     settingsHints[1].textContent='0 oznacza brak podstaw do wyceny oszczędności. Wyliczenia są scenariuszem opartym na ewidencji czasu.';
     fieldset.append(settingsHints[1]);
   }
-  document.querySelector('#settings-form button.primary').before(fieldset);
+  if(title==='Automatyzacja obsługi')advancedSettings.before(fieldset);else advancedSettings.append(fieldset);
 }
 settingsGrid.remove();
 document.getElementById('view-settings').append(document.querySelector('.technical-switch'));
@@ -123,7 +134,7 @@ async function renderOperationalOverview(data,epoch){
     el('div',{class:'state-row'},'Przekroczony termin rozwiązania',badge(String(metrics.sla.overdue_resolution),metrics.sla.overdue_resolution?'bad':'neutral')),
     el('div',{class:'state-row'},'Oczekujące automatyzacje',badge(String(data.automation_pending))),
     el('p',{class:'hint'},!data.paid_approved?'Analiza AI jest wstrzymana. Obsługuj zgłoszenia ręcznie.':data.live_enabled?'Rekomendacje AI są dostępne w ramach zatwierdzonego budżetu.':'Rekomendacje AI są wyłączone w ustawieniach.'),
-    el('div',{class:'actions'},action('Otwórz kolejkę',()=>showView('tickets')),action('Sprawdź SLA',()=>showView('sla')))));
+    el('div',{class:'actions'},action('Otwórz kolejkę',()=>openQueue()),action('Po terminie',()=>openQueue({overdue:true})),action('Sprawdź SLA',()=>showView('sla')))));
 }
 
 async function loadIdentityAdministration(){

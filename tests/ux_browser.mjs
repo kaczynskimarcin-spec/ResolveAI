@@ -82,9 +82,9 @@ await browserScenario('tests/desk_browser_server.py',async({origin,evaluate,read
   await click("Array.from(document.querySelectorAll('.analysis-card button')).find(b=>b.textContent==='Odrzuć rekomendację')");
   assert.match(await evaluate("document.getElementById('detail-content').textContent"),/Odrzucona/);
   await tab('Obsługa');
-  await evaluate(`var f=document.querySelector('[data-work-form]');f.elements.team_id.value='${team.id}';f.elements.supporting_team_ids.querySelector('option[value="${team.id}"]').selected=true;f.elements.note.value='Korekta';f.requestSubmit()`);await ready();
+  await evaluate(`var f=document.querySelector('[data-work-form]');f.elements.team_id.value='${team.id}';f.querySelector('[name=supporting_team_ids][value="${team.id}"]').checked=true;f.elements.note.value='Korekta';f.requestSubmit()`);await ready();
   assert.match(await evaluate("document.querySelector('#ticket-dialog .dialog-notice').textContent"),/Główny zespół/);
-  await evaluate(`var f=document.querySelector('[data-work-form]');f.elements.supporting_team_ids.querySelector('option[value="${team.id}"]').selected=false;f.elements.supporting_team_ids.querySelector('option[value="${support.id}"]').selected=true;f.elements.status.value='in_progress';f.elements.priority.value='high';f.elements.escalated.checked=true;f.elements.escalated.dispatchEvent(new Event('change',{bubbles:true}));f.elements.escalation_reason.value='Wymagana diagnostyka sieci';f.elements.record_response.checked=true;f.elements.add_handling_minutes.value='4';f.requestSubmit()`);await ready();
+  await evaluate(`var f=document.querySelector('[data-work-form]');f.querySelector('[name=supporting_team_ids][value="${team.id}"]').checked=false;f.querySelector('[name=supporting_team_ids][value="${support.id}"]').checked=true;f.elements.status.value='in_progress';f.elements.priority.value='high';f.elements.escalated.checked=true;f.elements.escalated.dispatchEvent(new Event('change',{bubbles:true}));f.elements.escalation_reason.value='Wymagana diagnostyka sieci';f.elements.record_response.checked=true;f.elements.add_handling_minutes.value='4';f.requestSubmit()`);await ready();
   const stored=(await call('/desk/api/tickets/'+ticketId)).ticket;
   assert.equal(stored.escalated,true);assert.equal(stored.handling_minutes,4);assert.deepEqual(stored.supporting_team_ids,[support.id]);
   await tab('Historia');
@@ -162,6 +162,37 @@ await browserScenario('tests/desk_browser_server.py',async({origin,evaluate,read
   await evaluate('window.fetch=window.realFetch');await view('analytics');
   assert.match(await evaluate("document.getElementById('view-analytics').textContent"),/Szacowane oszczędności netto/);
   await screenshot('resolveai-reports-redesign.png');
+  // Comfort: live filters, tiles leading to work, row click, one-click start, prev/next and detail refresh with focus inside.
+  await evaluate("document.querySelector('#kpi-cards button:nth-child(2)').click()");await ready();
+  await until(()=>evaluate("state.view==='tickets'&&!state.busy&&document.getElementById('only-unassigned').checked"),'tile opens the filtered queue');
+  assert.equal(await evaluate("document.getElementById('filter-count').textContent"),'1');
+  await click("document.getElementById('ticket-reset')");
+  await evaluate("var q=document.getElementById('ticket-query');q.focus();q.value='Audyt 0';q.dispatchEvent(new Event('input',{bubbles:true}));q.value='Audyt 09';q.dispatchEvent(new Event('input',{bubbles:true}));void 0");
+  await until(()=>evaluate("document.querySelectorAll('#ticket-table tbody tr').length===1"),'search while typing');
+  assert.equal(await evaluate("document.activeElement.id"),'ticket-query','Typing keeps focus');
+  await click("document.querySelector('#ticket-table tbody tr')");
+  const quick=await evaluate('state.ticket.id');
+  await click("Array.from(document.querySelectorAll('.quick-actions button')).find(b=>b.textContent==='Weź do obsługi')");
+  assert.equal((await call('/desk/api/tickets/'+quick)).ticket.status,'in_progress');
+  await evaluate("document.querySelector('[data-close=ticket-dialog]').focus();state.detailPolling=true");
+  await call(`/tickets/${quick}`,'PATCH',{title:'Audyt 09 zmieniony w tle'});
+  await until(()=>evaluate("document.getElementById('detail-title').textContent.includes('w tle')"),'detail refreshes with focus on a dialog button');
+  await click("Array.from(document.querySelectorAll('.quick-actions button')).find(b=>b.textContent==='Rozwiąż…')");
+  assert.equal(await evaluate("document.querySelector('[data-work-form]').elements.status.value+document.activeElement.name"),'resolvednote');
+  await click("document.querySelector('[data-close=ticket-dialog]')");
+  await click("document.getElementById('ticket-reset')");
+  await click("document.querySelector('#ticket-table tbody tr')");
+  const opened=await evaluate('state.ticket.id');
+  assert.equal(await evaluate("document.getElementById('detail-prev').disabled"),true);
+  await click("document.getElementById('detail-next')");
+  assert.notEqual(await evaluate('state.ticket.id'),opened);
+  assert.equal(await evaluate("document.getElementById('detail-prev').disabled"),false,'Previous unlocks after moving on');
+  await click("document.querySelector('[data-close=ticket-dialog]')");
+  // Invalid value in collapsed settings must become visible instead of silently blocking the save.
+  await view('settings');
+  await evaluate("document.getElementById('settings-form').elements.confidence_threshold.value='2'");await submit("document.getElementById('settings-form')");
+  assert.equal(await evaluate("document.querySelector('.advanced').open"),true);
+  await view('analytics');
   // Browser history restores a view; loading never invokes AI.
   await view('knowledge');await evaluate('history.back()');
   await until(()=>evaluate("state.view==='analytics' && !state.busy"),'history restores reports');

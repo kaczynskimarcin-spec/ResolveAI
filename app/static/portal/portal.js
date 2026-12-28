@@ -2,6 +2,8 @@
 const $ = id => document.getElementById(id);
 const states = {processing:"Przygotowanie pomocy",recommended:"Instrukcja rozwiązania",handoff_required:"Wymaga konsultanta",escalated:"Przekazano do konsultanta",confirmed:"Rozwiązanie potwierdzone",operator_resolved:"Zakończone przez konsultanta",unavailable:"Zgłoszenie niedostępne"};
 const ticketStates = {new:'Nowe',in_progress:'W obsłudze',resolved:'Rozwiązane'};
+const tones={recommended:'info',processing:'info',handoff_required:'warn',escalated:'warn',confirmed:'good',operator_resolved:'good'};
+function statusLine(item){const line=node('p','');line.className='status-line';const pill=node('span',states[item.state]||'Status niedostępny');pill.className='status '+(tones[item.state]||'');line.append(pill);if(item.mock)line.append(node('span','Tryb demonstracyjny'));return line;}
 let busy=false, submission=null, current=null;
 const drafts=new Map();
 function node(tag,text){const item=document.createElement(tag);item.textContent=text;return item;}
@@ -30,29 +32,31 @@ function markCurrent(){document.querySelectorAll('.case').forEach(button=>button
 async function list(){
   const cases=await api('/cases');$('cases').replaceChildren();
   if(!cases.length)$('cases').append(node('p','Nie masz jeszcze spraw w tej przeglądarce.'));
-  for(const item of cases){const button=node('button',item.title||'Sprawa niedostępna');button.className='case';button.dataset.id=item.id;button.append(node('small',`${states[item.state]||'Status niedostępny'}${item.mock?' · MOCK · 0 USD':''}`));button.onclick=()=>operate(()=>open(item.id,true));$('cases').append(button);}
+  for(const item of cases){const button=node('button',item.title||'Sprawa niedostępna');button.className='case';button.dataset.id=item.id;button.append(statusLine({...item,mock:false}));button.onclick=()=>operate(()=>open(item.id,true));$('cases').append(button);}
   markCurrent();
 }
 function rememberDraft(){const note=$('escalation-note');if(note&&current){if(note.value)drafts.set(current.id,note.value);else drafts.delete(current.id);}}
 async function open(id,focus=false){
   rememberDraft();const item=await api('/cases/'+id);current=item;markCurrent();
-  const detail=$('detail');detail.hidden=false;detail.replaceChildren(node('p',`${states[item.state]||'Status niedostępny'}${item.mock?' · MOCK · bez wywołania AI':''}`),node('h2',item.title||'Sprawa niedostępna'));
+  const detail=$('detail');detail.hidden=false;detail.replaceChildren(statusLine(item),node('h2',item.title||'Sprawa niedostępna'));
   if(item.ticket_id)detail.append(node('p',`Zgłoszenie #${item.ticket_id} · ${ticketStates[item.ticket_status]||'Status niedostępny'}`),Object.assign(node('p',item.description),{className:'case-description'}));
+  if(item.sla&&item.ticket_status!=='resolved'&&!item.sla.resolution_breached)detail.append(node('p','Planowane rozwiązanie do: '+new Date(item.sla.resolution_due).toLocaleString('pl-PL',{dateStyle:'medium',timeStyle:'short'})));
   if(item.answer){
-    const answer=node('div',item.answer);answer.className='answer';detail.append(answer,node('h3','Instrukcje z bazy wiedzy'));
+    const answer=node('div',item.answer);answer.className='answer';detail.append(answer,node('h3','Pełne instrukcje z bazy wiedzy'));
     for(const source of item.sources){const sourceDetail=node('details','');sourceDetail.className='source';sourceDetail.append(node('summary',source.title+' · wersja '+source.version),node('p',source.excerpt));detail.append(sourceDetail);}
   }else{
-    const descriptions={processing:'Przygotowujemy instrukcję. Odśwież sprawę za chwilę. Nie wysyłaj kolejnego zgłoszenia.',confirmed:'Potwierdziłeś rozwiązanie. Sprawa jest zakończona.',operator_resolved:'Konsultant zakończył obsługę tej sprawy.',escalated:'Sprawa trafiła do konsultanta. Nie musisz zgłaszać jej ponownie.',unavailable:'Ta sprawa nie jest już dostępna w tej sesji.'};
+    const descriptions={processing:'Przygotowujemy instrukcję. Odśwież sprawę za chwilę. Nie wysyłaj kolejnego zgłoszenia.',confirmed:'Rozwiązanie potwierdzone. Sprawa jest zakończona.',operator_resolved:'Konsultant zakończył obsługę tej sprawy.',escalated:'Sprawa trafiła do konsultanta. Nie musisz zgłaszać jej ponownie.',unavailable:'Ta sprawa nie jest już dostępna w tej sesji.'};
     detail.append(node('p',descriptions[item.state]||'Brak zatwierdzonej instrukcji samoobsługi. Przekaż sprawę do konsultanta. Nie podawaj haseł ani kodów dostępu.'));
   }
   const actions=node('div','');actions.className='actions';
-  if(item.state==='recommended'){const button=node('button','Problem rozwiązany — potwierdzam');button.id='confirm';button.onclick=()=>decide('confirm');actions.append(button);}
+  if(item.state==='recommended'){const button=node('button','Działa — problem rozwiązany');button.id='confirm';button.onclick=()=>decide('confirm');actions.append(button);}
   if(['recommended','processing','handoff_required'].includes(item.state)){
     const label=node('label','Co nadal nie działa? (opcjonalnie)');label.className='escalation-note';const note=node('textarea','');note.id='escalation-note';note.maxLength=2000;note.rows=3;note.value=drafts.get(id)||'';note.oninput=rememberDraft;label.append(note);detail.append(label);
-    const button=node('button','Nadal potrzebuję pomocy');button.id='escalate';button.className='secondary';button.onclick=()=>decide('escalate');actions.append(button);
+    const button=node('button','Nie pomogło — przekaż konsultantowi');button.id='escalate';button.className='secondary';button.onclick=()=>decide('escalate');actions.append(button);
   }
-  const refresh=node('button','Odśwież sprawę');refresh.className='secondary';refresh.onclick=()=>operate(()=>open(id));actions.append(refresh);detail.append(actions);
-  if(focus){detail.focus();detail.scrollIntoView({block:'nearest',behavior:'smooth'});}
+  const refresh=node('button','Odśwież sprawę');refresh.className='secondary';refresh.onclick=()=>operate(()=>open(id));actions.append(refresh);
+  const close=node('button','Zamknij');close.className='secondary';close.onclick=()=>{rememberDraft();current=null;detail.hidden=true;markCurrent();$('issue-form').elements.title.focus();};actions.append(close);detail.append(actions);
+  if(focus){detail.focus();detail.scrollIntoView({block:'start',behavior:'smooth'});}
 }
 function decide(action){operate(async()=>{rememberDraft();const id=current.id;await api(`/cases/${id}/${action}`,'POST',{expected_revision:current.revision,note:action==='escalate'?(drafts.get(id)||''):''});drafts.delete(id);await list();await open(id);drafts.delete(id);message(action==='confirm'?'Dziękujemy za potwierdzenie rozwiązania.':'Zgłoszenie przekazano do konsultanta.');});}
 $('issue-form').onsubmit=event=>{event.preventDefault();operate(async()=>{
@@ -64,6 +68,11 @@ $('issue-form').onsubmit=event=>{event.preventDefault();operate(async()=>{
 });};
 $('refresh').onclick=()=>operate(async()=>{await api('/session','POST');await list();if(current)await open(current.id);});
 operate(async()=>{if(!await window.resolveaiReady)return;if(window.resolveai?.environment==='pilot'){document.querySelector('#my-cases .hint').textContent='Zgłoszenia przypisane do Twojego konta.';document.querySelector('footer span').textContent='ResolveAI · Środowisko operacyjne';}await api('/session','POST');await list();});
+// Coming back to the tab shows the current status. No interval: it would defeat the idle session timeout.
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden||busy||!window.resolveai||document.activeElement?.closest('form,.escalation-note'))return;
+  operate(async()=>{await list();if(current)await open(current.id);});
+});
 window.addEventListener('beforeunload',event=>{
   const fields=$('issue-form').elements;
   if(fields.title.value.trim()||fields.description.value.trim()||drafts.size){event.preventDefault();event.returnValue='';}

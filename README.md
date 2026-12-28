@@ -6,10 +6,11 @@ interfejs HTML/CSS/JavaScript bez frameworków.
 
 ## Nawigacja i obsługa
 
-Konsola ma pięć głównych obszarów: **Przegląd**, **Obsługa zgłoszeń**, **Baza wiedzy**,
-**Raporty** i **Ustawienia**. W obsłudze zgłoszeń znajdują się kolejka, rejestr analiz
-i monitor SLA. Szczegóły sprawy dzielą się na obsługę, rekomendacje i historię.
-Filtry można zatwierdzać klawiszem Enter i wyczyścić jednym przyciskiem.
+Konsola ma pięć głównych obszarów: **Start**, **Zgłoszenia**, **Baza wiedzy**,
+**Raporty** i **Ustawienia**. Start pokazuje cztery klikalne liczby i pięć najpilniejszych spraw.
+W Zgłoszeniach znajdują się lista, rekomendacje AI i terminy SLA. Szczegóły sprawy dzielą się na obsługę, rekomendacje i historię.
+Lista domyślnie pokazuje otwarte sprawy od najpilniejszych: po terminie, eskalacje, priorytet.
+Wyszukiwanie obejmuje tytuł, opis i `#numer`, a filtry działają od razu. Skróty: `/` szukaj, `N` nowe zgłoszenie.
 
 **Ustawienia → Pokaż narzędzia techniczne** udostępnia ewaluację, Playground,
 dokumentację API i szczegóły diagnostyczne. Wybór jest zapamiętany w sesji przeglądarki.
@@ -167,8 +168,8 @@ docker compose up -d --wait
 .\.venv\Scripts\python.exe -m scripts.run_demo
 ```
 
-W ustawieniach **demo na porcie 8001** włącz „n8n: automatyczna analiza nowych
-zgłoszeń” i „Automatyczny routing”; pozostaw tryb mock. Harmonogram n8n odbiera
+W ustawieniach **demo na porcie 8001** włącz „Automatycznie analizuj nowe
+zgłoszenia” i „Automatycznie przydzielaj zespoły”; pozostaw „Używaj bezpłatnej symulacji”. Harmonogram n8n odbiera
 zadania co 10 sekund. Utwórz nowe zgłoszenie — nie trzeba klikać „Analizuj”.
 Widok odświeża się co 5 sekund i zachowuje niezapisane edycje formularza.
 Istniejące 50 zgłoszeń nie jest automatycznie analizowane po włączeniu przełącznika.

@@ -12,7 +12,7 @@ await browserScenario('tests/itsm_browser_server.py',async({origin,evaluate,read
  await evaluate("var f=document.getElementById('issue-form');f.elements.title.value='VPN timeout';f.elements.description.value='VPN nie laczy, Internet dziala';f.requestSubmit();f.requestSubmit()");
  await until(()=>evaluate("document.getElementById('confirm')!==null"),'RAG recommendation');await ready();
  assert.equal(requests.filter(r=>r.method==='POST'&&r.url.endsWith('/portal/api/cases')).length,1,'One submission on double click');
- assert.match(await evaluate("document.getElementById('detail').textContent"),/MOCK/);
+ assert.match(await evaluate("document.getElementById('detail').textContent"),/Tryb demonstracyjny/);
  await screenshot('resolveai-portal.png');
  await evaluate("document.getElementById('confirm').click()");await ready();
  assert.match(await evaluate("document.getElementById('detail').textContent"),/Rozwiązanie potwierdzone/);
