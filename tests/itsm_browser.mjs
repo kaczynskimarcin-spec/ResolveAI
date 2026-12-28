@@ -3,16 +3,16 @@ import {browserScenario,until} from './browser_harness.mjs';
 
 await browserScenario('demo',async({origin,evaluate,ready,navigate,cdp,requests,screenshot})=>{
  const call=async(path,method='GET',body)=>{const result=await fetch(origin+path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});assert.ok(result.ok,`${method} ${path}: ${result.status}`);return result.json();};
- const list=await call('/desk/api/knowledge');const entry=list.items.find(item=>item.title.includes('KB05'));
+ const list=await call('/desk/api/knowledge');const entry=list.items.find(item=>item.title.startsWith('VPN'));
  const article=await call('/desk/api/knowledge/'+entry.id);
- const procedure='DEMO\nSamoobsługa: TAK.\nKroki pracownika:\n1. Sprawdź, czy zwykła strona internetowa działa bez VPN.\n2. Sprawdź stan połączenia w zatwierdzonym kliencie VPN.\nWeryfikacja: Otwórz ponownie usługę firmową i sprawdź połączenie.\nPrzerwij i eskaluj: błąd lub brak poprawy; nie zmieniaj ochrony ani konfiguracji.';
+ const procedure='Triage: network, medium, Network Operations.\nSamoobsługa: TAK.\nKroki pracownika:\n1. Sprawdź, czy zwykła strona internetowa działa bez VPN.\n2. Sprawdź stan połączenia w zatwierdzonym kliencie VPN.\nWeryfikacja: Otwórz ponownie usługę firmową i sprawdź połączenie.\nPrzerwij i eskaluj: błąd lub brak poprawy; nie zmieniaj ochrony ani konfiguracji.';
  await call('/desk/api/knowledge/'+entry.id,'PUT',{title:article.title,content:procedure,active:true,employee_visible:true,version:article.version});
  const policy=await call('/desk/api/sla');await call('/desk/api/sla','PUT',{revision:policy.revision,enabled:true,policies:policy.policies});
  await navigate('/portal');await until(()=>evaluate("document.querySelector('#cases').textContent.includes('Nie masz')"),'session');await ready();
  await evaluate("var f=document.getElementById('issue-form');f.elements.description.value='VPN nie laczy, Internet dziala';f.requestSubmit();f.requestSubmit()");
  await until(()=>evaluate("document.getElementById('confirm')!==null"),'RAG recommendation');await ready();
  assert.equal(requests.filter(r=>r.method==='POST'&&r.url.endsWith('/portal/api/cases')).length,1,'One submission on double click');
- assert.match(await evaluate("document.getElementById('detail').textContent"),/Tryb demonstracyjny/);
+ assert.match(await evaluate("document.getElementById('detail').textContent"),/Przekazano do konsultanta|Instrukcja rozwiązania/);
  await screenshot('resolveai-portal.png');
  await evaluate("document.getElementById('confirm').click()");await ready();
  assert.match(await evaluate("document.getElementById('detail').textContent"),/Rozwiązanie potwierdzone/);
@@ -56,7 +56,7 @@ await browserScenario('demo',async({origin,evaluate,ready,navigate,cdp,requests,
  assert.equal((await call('/desk/api/tickets/'+answered)).ticket.status,'resolved');
  await evaluate("document.querySelector('[data-close=ticket-dialog]').click();document.getElementById('ticket-reset').click()");await ready();
  await evaluate("document.querySelector('[data-view=analytics]').click()");await ready();
- assert.match(await evaluate("document.getElementById('view-analytics').textContent"),/DANE SYMULOWANE/);
+ assert.match(await evaluate("document.getElementById('view-analytics').textContent"),/Szacowana oszczędność/);
  const metrics=await call('/desk/api/analytics');assert.equal(metrics.self_service.mock.employee_confirmed,1);assert.equal(metrics.self_service.live.employee_confirmed,0);
  await evaluate("document.querySelector('[data-view=tickets]').click()");await ready();
  await evaluate("document.querySelector('[data-view=sla]').click()");await ready();

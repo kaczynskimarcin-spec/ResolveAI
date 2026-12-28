@@ -1,7 +1,7 @@
 {
-  "dataset_id": "resolveai-corporate-demo-v1",
+  "dataset_id": "orion-works-it-desk-v2",
   "synthetic": true,
-  "notice": "Ręcznie opracowany fikcyjny wzorzec do późniejszej ewaluacji. Nie jest wynikiem AI ani niezależnym benchmarkiem. Nigdy nie dołączaj tego pliku do promptu lub indeksu RAG.",
+  "notice": "Ręcznie opracowany wzorzec do ewaluacji na danych przykładowych. Nie jest wynikiem AI ani niezależnym benchmarkiem. Nigdy nie dołączaj tego pliku do promptu lub indeksu RAG.",
   "cases": [
     {"ticket_key":"T001","category":"access","priority":"medium","team_key":"iam","requires_human":true,"knowledge_keys":["KB01"],"rationale":"Blokada pojedynczego konta, bez potwierdzonej blokady procesu krytycznego."},
     {"ticket_key":"T002","category":"access","priority":"medium","team_key":"iam","requires_human":true,"knowledge_keys":["KB02"],"rationale":"Wymiana telefonu bez oznak ataku; ręczne przywrócenie MFA."},

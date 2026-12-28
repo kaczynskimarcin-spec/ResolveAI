@@ -26,8 +26,8 @@ def main():
     if not settings["automation_enabled"] or not settings["auto_route"]:
         request("PUT", "/desk/api/settings", dict(settings, automation_enabled=True, automation_mock=True, auto_route=True))
     cases = [
-        ("route-v1", "[DEMO n8n] VPN i monitor stacji dokujacej", "VPN timeout, monitor stacji dokujacej nie dziala.", "done", ["network", "hardware"]),
-        ("human-v1", "[DEMO n8n] Podejrzane MFA i problem VPN", "Podejrzane MFA bez inicjowania logowania. VPN nie dziala.", "escalated", ["security", "access", "network"]),
+        ("route-v1", "VPN i monitor stacji dokujacej", "VPN timeout, monitor stacji dokujacej nie dziala.", "done", ["network", "hardware"]),
+        ("human-v1", "Podejrzane MFA i problem VPN", "Podejrzane MFA bez inicjowania logowania. VPN nie dziala.", "escalated", ["security", "access", "network"]),
     ]
     for key, title, description, expected, categories in cases:
         headers = {"Idempotency-Key": str(uuid5(NAMESPACE_URL, "resolveai:n8n-demo:" + key))}

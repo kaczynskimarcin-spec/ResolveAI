@@ -68,7 +68,7 @@ def workflow(scope="demo", port=None):
              http("route", "Przypisz główny i wspierające", "=" + base + "/{{ $json.id }}/finish", [980, -100], '={{ JSON.stringify({lease_token: $json.lease_token, decision: "route"}) }}'),
              http("human", "Eskaluj do konsultanta", "=" + base + "/{{ $json.id }}/finish", [980, 100], '={{ JSON.stringify({lease_token: $json.lease_token, decision: "escalate"}) }}')]
     def edge(name): return {"node": name, "type": "main", "index": 0}
-    return dict(id={'demo':'ResolveAIDemoV1','live':'ResolveAILiveV1','pilot':'ResolveAIPilotV1'}[scope], name=f"ResolveAI [{scope.upper()}] — automatyczny triage",
+    return dict(id={'demo':'ResolveAIDemoV1','live':'ResolveAILiveV1','pilot':'ResolveAIPilotV1'}[scope], name="ResolveAI - automatyczny triage" + {'demo':' (lokalnie)','live':'','pilot':' (pilotaż)'}[scope],
                 nodes=nodes, connections={"Co 10 sekund": {"main": [[edge("Odbierz jedno zadanie")]]},
                 "Odbierz jedno zadanie": {"main": [[edge("Analiza ze stałym ID")]]},
                 "Analiza ze stałym ID": {"main": [[edge("Routing dozwolony?")]]},

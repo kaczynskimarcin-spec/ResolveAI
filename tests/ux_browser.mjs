@@ -41,9 +41,9 @@ await browserScenario('desk',async({origin,evaluate,ready,navigate,cdp,requests,
   await evaluate('window.fetch=window.realFetch');
 
   await view('tickets');
-  assert.match(await evaluate("document.getElementById('ticket-count').textContent"),/1–30 z 33/);
+  assert.match(await evaluate("document.getElementById('ticket-count').textContent"),/1-30 z 33/);
   await click("document.getElementById('tickets-next')");
-  assert.match(await evaluate("document.getElementById('ticket-count').textContent"),/31–33 z 33/);
+  assert.match(await evaluate("document.getElementById('ticket-count').textContent"),/31-33 z 33/);
   await click("document.getElementById('tickets-prev')");
   await evaluate("document.getElementById('ticket-query').value='Audyt 07';document.getElementById('ticket-query').focus()");
   await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:'\r',unmodifiedText:'\r'});
@@ -104,7 +104,7 @@ await browserScenario('desk',async({origin,evaluate,ready,navigate,cdp,requests,
 
   await view('knowledge');
   await click("document.getElementById('knowledge-next')");
-  assert.match(await evaluate("document.getElementById('knowledge-count').textContent"),/31–31 z 31/);
+  assert.match(await evaluate("document.getElementById('knowledge-count').textContent"),/31-31 z 31/);
   await click("document.getElementById('knowledge-prev')");
   await evaluate("document.getElementById('knowledge-query').value='Procedura 07'");await submit("document.getElementById('knowledge-filters')");
   assert.equal(await evaluate("document.querySelectorAll('#knowledge-table tbody tr').length"),1);
@@ -120,7 +120,7 @@ await browserScenario('desk',async({origin,evaluate,ready,navigate,cdp,requests,
   await click("document.getElementById('knowledge-next')");
   await click("document.querySelector('#knowledge-table .text-button')");
   await click("document.getElementById('delete-document')");
-  assert.match(await evaluate("document.getElementById('knowledge-count').textContent"),/1–30 z 30/,'Deleting the only last-page row returns to the previous page');
+  assert.match(await evaluate("document.getElementById('knowledge-count').textContent"),/1-30 z 30/,'Deleting the only last-page row returns to the previous page');
   await evaluate("document.querySelector('#search-form input').value='xxxxnonexistent'");await submit("document.getElementById('search-form')");
   assert.match(await evaluate("document.getElementById('search-results').textContent"),/Brak dopasowań/);
 
@@ -214,5 +214,5 @@ await browserScenario('desk',async({origin,evaluate,ready,navigate,cdp,requests,
   await screenshot('resolveai-queue-redesign.png');
   for(const path of ['/portal','/playground','/docs'])assert.equal((await fetch(origin+path)).status,200,'Existing link: '+path);
   assert.equal(requests.filter(r=>r.method==='POST'&&/\/advance$|\/semantic-search$|\/playground\/generate$/.test(r.url)).length,0);
-  console.log('PASS: UX audit — five navigation areas, hidden tools, skip focus, Enter/reset filters, pagination, lost-response idempotency, rejected recommendation, manual routing/SLA/time, readable audit, dirty-close/navigation, KB lifecycle, settings conflict/503 preservation, history and seven mobile views. No paid API.');
+  console.log('PASS: UX audit - five navigation areas, hidden tools, skip focus, Enter/reset filters, pagination, lost-response idempotency, rejected recommendation, manual routing/SLA/time, readable audit, dirty-close/navigation, KB lifecycle, settings conflict/503 preservation, history and seven mobile views. No paid API.');
 });

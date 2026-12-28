@@ -104,7 +104,7 @@ try {
   assert.equal(await evaluate("document.getElementById('answer').querySelectorAll('img,script').length"), 0);
   assert.equal(await evaluate("window.__playgroundXss === undefined"), true);
   assert.match(await evaluate("document.getElementById('cost').textContent"), /0,000000 USD/);
-  assert.match(await evaluate("document.getElementById('cost-note').textContent"), /symulowane/);
+  assert.match(await evaluate("document.getElementById('cost-note').textContent"), /szacowane/);
   const screenshot = await cdp("Page.captureScreenshot", { format: "png", captureBeyondViewport: true });
   const screenshotPath = path.join(os.tmpdir(), "resolveai-playground-desktop.png");
   await writeFile(screenshotPath, Buffer.from(screenshot.data, "base64"));
@@ -126,7 +126,7 @@ try {
   await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
   assert.equal(await evaluate("document.documentElement.scrollWidth <= window.innerWidth"), true, "Mobile layout must not overflow horizontally");
   if (handlerError) throw handlerError;
-  console.log("PASS: real browser checks — click-only requests, validation, mock, one request per click, paid-mode stub, errors, XSS-safe output and mobile layout. No paid API request sent.");
+  console.log("PASS: real browser checks - click-only requests, validation, mock, one request per click, paid-mode stub, errors, XSS-safe output and mobile layout. No paid API request sent.");
   console.log(`Desktop screenshot: ${screenshotPath}`);
 } finally {
   if (socket?.readyState === WebSocket.OPEN && cdp) {

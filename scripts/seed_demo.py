@@ -24,14 +24,15 @@ from app.services.desk_support import index_document
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "demo" / "catalog.json"
 EXPECTED = ROOT / "demo" / "expected.json"
+DATABASE = "resolveai_demo_v2"  # A new dataset version gets its own database; older copies stay untouched.
 MARKER = "ResolveAI synthetic demo database; managed by scripts.seed_demo v1"
 
 
-def demo_url(source_url, database="resolveai_demo"):
+def demo_url(source_url, database=DATABASE):
     if not re.fullmatch(r"resolveai_demo(?:_[a-z0-9_]{1,40})?", database):
         raise ValueError("Demo database must be resolveai_demo or resolveai_demo_<suffix>.")
     if source_url.host not in {"localhost", "127.0.0.1", "::1"}:
-        raise ValueError("Demo setup requires the existing local PostgreSQL instance.")
+        raise ValueError("Sample data setup requires the existing local PostgreSQL instance.")
     if source_url.database == database:
         raise ValueError("Source and demo database must differ. Use the regular DATABASE_URL.")
     return source_url.set(database=database)
@@ -53,11 +54,11 @@ def load_dataset(catalog_path=CATALOG, expected_path=EXPECTED):
     if len(expected["cases"]) != 50 or {row["ticket_key"] for row in expected["cases"]} != ticket_keys:
         raise ValueError("Each ticket requires exactly one evaluation label.")
     for row in catalog["teams"]:
-        TeamInput(name="[DEMO] " + row["name"], description=row["description"])
+        TeamInput(name=row["name"], description=row["description"])
     for row in catalog["knowledge"]:
-        DocumentInput(title=f"[DEMO {row['key']}] {row['title']}", content=row["content"])
+        DocumentInput(title=row["title"], content=row["content"])
     for row in catalog["tickets"]:
-        TicketCreate(title=f"[DEMO {row['key']}] {row['title']}", description=row["description"])
+        TicketCreate(title=row["title"], description=row["description"])
         if set(row) != {"key", "title", "description"}:
             raise ValueError("Ticket inputs must not contain evaluation answers.")
     for case in expected["cases"]:
@@ -111,18 +112,18 @@ def populate(engine, catalog, fingerprint, *, anchor=None):
         # Evaluation labels are deliberately not available to the importer.
         settings = SettingsInput(live_enabled=False, auto_route=False, daily_budget_usd=0, request_cap_usd=0,
                                  baseline_minutes=20, hourly_cost_usd=30)
-        settings.system_prompt = "ŚRODOWISKO DEMO — wyłącznie fikcyjne dane Orion Works. " + settings.system_prompt
+        settings.system_prompt = "Pracujesz dla działu IT firmy Orion Works. " + settings.system_prompt
         session.add(DeskSettings(id=1, revision=1, values=settings.model_dump()))
         manifest = dict(dataset_id=catalog["dataset_id"], synthetic=True, fingerprint=fingerprint,
                         as_of=anchor.isoformat(), database=engine.url.database, teams={}, knowledge={}, tickets={},
-                        notice="DEMO: fikcyjne czasy, ewidencja i KPI. Wzorcowe klasyfikacje tylko w demo/expected.json.")
+                        notice="Dane przykładowe. Wzorcowe klasyfikacje tylko w demo/expected.json.")
         for item in catalog["teams"]:
-            row = Team(name="[DEMO] " + item["name"], description="DEMO — fikcyjny zespół. " + item["description"], active=True)
+            row = Team(name=item["name"], description=item["description"], active=True)
             session.add(row); session.flush(); manifest["teams"][item["key"]] = row.id
         for item in catalog["knowledge"]:
-            row = KnowledgeDocument(title=f"[DEMO {item['key']}] {item['title']}", content=item["content"], active=True, version=1, updated_at=anchor - timedelta(days=14))
+            row = KnowledgeDocument(title=item["title"], content=item["content"], active=True, version=1, updated_at=anchor - timedelta(days=14))
             session.add(row); index_document(session, row); manifest["knowledge"][item["key"]] = row.id
-        # Simulated workflow assignments are editorial queue fixtures, independent of expected.json.
+        # Queue assignments are written by hand, independent of expected.json.
         queue_teams = ["iam"] * 9 + ["network"] * 9 + ["workplace"] * 9 + ["apps"] * 4 + ["workplace"] * 4 + ["apps"] * 2 + ["soc"] * 8 + ["l1"] * 4 + ["iam"]
         high_impact = {"T004", "T008", "T009", "T011", "T014", "T016", "T020", "T027", "T028", "T031", "T036", "T038", "T040", "T041", "T042", "T043", "T044"}
         planned = {"T005", "T013", "T018", "T024", "T025", "T026", "T033", "T034", "T047", "T048"}
@@ -131,8 +132,8 @@ def populate(engine, catalog, fingerprint, *, anchor=None):
             status = "resolved" if stage == 0 else "in_progress" if stage in (1, 2) else "new"
             created = anchor - timedelta(hours=4 + ((index * 17) % 160))
             updated = created + timedelta(minutes=45 + index * 3) if status != "new" else created
-            row = TicketRecord(title=f"[DEMO {item['key']}] {item['title']}",
-                description="[DEMO — dane fikcyjne]\n" + item["description"],
+            row = TicketRecord(title=item["title"],
+                description=item["description"],
                 status=status, priority="high" if item["key"] in high_impact else "low" if item["key"] in planned else "medium", created_at=created, updated_at=updated,
                 resolved_at=updated if status == "resolved" else None, revision=1)
             session.add(row); session.flush(); manifest["tickets"][item["key"]] = row.id
@@ -140,15 +141,15 @@ def populate(engine, catalog, fingerprint, *, anchor=None):
             category = "access" if index < 9 or index == 49 else "network" if index < 18 else "hardware" if index < 27 else "software" if index < 37 else "security" if index < 45 else "other"
             session.add(TicketWork(ticket_id=row.id, team_id=manifest["teams"][queue_teams[index]] if status != "new" else None,
                 category=category if status != "new" else "other", categories=[category if status != "new" else "other"], supporting_team_ids=[], escalated=escalated,
-                escalation_reason="[DEMO] Symulowana eskalacja do konsultanta; brak wykonanych działań." if escalated else "",
+                escalation_reason="Sprawa wymaga decyzji konsultanta." if escalated else "",
                 handling_minutes=float(6 + index % 16) if status == "resolved" else float(index % 7) if status == "in_progress" else 0))
-            session.add(AuditEvent(ticket_id=row.id, action="demo.ticket_loaded", actor="demo-seeder",
-                details=dict(synthetic=True, ticket_key=item["key"], simulated_status=status, expected_labels_imported=False), created_at=updated))
+            session.add(AuditEvent(ticket_id=row.id, action="ticket.imported", actor="import",
+                details=dict(ticket_key=item["key"], status=status), created_at=updated))
         session.add(AuditEvent(action="demo.seeded", actor="demo-seeder", details=manifest, created_at=anchor))
         return manifest
 
 
-def prepare_demo(source_url, database="resolveai_demo", *, manifest_path=None):
+def prepare_demo(source_url, database=DATABASE, *, manifest_path=None):
     target_url = demo_url(source_url, database)
     catalog, fingerprint = load_dataset()
     ensure_database(source_url, target_url)
@@ -170,7 +171,7 @@ def prepare_demo(source_url, database="resolveai_demo", *, manifest_path=None):
 
 def main():
     parser = argparse.ArgumentParser(description="Create an isolated, free ResolveAI demonstration database.")
-    parser.add_argument("--database", default="resolveai_demo")
+    parser.add_argument("--database", default=DATABASE)
     args = parser.parse_args()
     try:
         url, manifest = prepare_demo(get_database_url(), args.database)
@@ -178,7 +179,7 @@ def main():
         print(f"Demo setup stopped: {error}", file=sys.stderr); return 1
     except Exception:
         print("Demo setup stopped: database unavailable or setup failed. No credentials printed.", file=sys.stderr); return 1
-    print(f"DEMO ready: {url.database}; {len(manifest['teams'])} teams, {len(manifest['knowledge'])} articles, {len(manifest['tickets'])} tickets. No API calls.")
+    print(f"Sample data ready: {url.database}; {len(manifest['teams'])} teams, {len(manifest['knowledge'])} articles, {len(manifest['tickets'])} tickets. No API calls.")
     return 0
 
 

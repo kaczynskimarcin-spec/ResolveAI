@@ -1,4 +1,4 @@
-"""Disposable database + server for browser tests: desk, demo, showcase (demo as run_demo starts it) or pilot. Exits cleanly on stdin EOF."""
+"""Disposable database + server for browser tests: desk, demo, showcase (demo as scripts.start starts it) or pilot. Exits cleanly on stdin EOF."""
 import json
 import os
 from pathlib import Path
@@ -23,7 +23,7 @@ try:
         os.environ["RESOLVEAI_WORKER"] = "true"
     fixture.setUpClass()
     if kind == "showcase":
-        from scripts.run_demo import prepare_showcase
+        from scripts.start import prepare_showcase
         prepare_showcase(fixture.url)
     if kind == "pilot":
         fixture("test_authentication_csrf_roles_and_private_tools").setUp()

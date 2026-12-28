@@ -3,6 +3,7 @@ from collections import Counter
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
 import sys
@@ -123,8 +124,9 @@ class DemoIntegrationTests(unittest.TestCase):
                 self.assertEqual(session.scalar(select(func.count()).select_from(model)), count)
             self.assertGreaterEqual(session.scalar(select(func.count()).select_from(KnowledgeChunk)), 20)
             self.assertEqual(dict(session.execute(select(TicketRecord.status, func.count()).group_by(TicketRecord.status)).all()), dict(new=20, in_progress=20, resolved=10))
-            self.assertTrue(all(row.title.startswith("[DEMO ") for row in session.scalars(select(TicketRecord))))
-            self.assertTrue(all(row.name.startswith("[DEMO]") for row in session.scalars(select(Team))))
+            visible = [text for model, fields in ((TicketRecord, ("title", "description")), (Team, ("name", "description")), (KnowledgeDocument, ("title", "content")))
+                       for row in session.scalars(select(model)) for text in (getattr(row, field) for field in fields)]
+            self.assertFalse([text for text in visible if re.search(r"\bdemo\b|\bmock\b|fikcyj|[\u2013\u2014]", text, re.I)])
             for row in session.scalars(select(TicketRecord)):
                 self.assertGreaterEqual(row.updated_at, row.created_at)
                 self.assertEqual(row.resolved_at is not None, row.status == "resolved")
@@ -135,7 +137,7 @@ class DemoIntegrationTests(unittest.TestCase):
     def test_idempotent_seed_keeps_ids_counts_and_operator_edits(self):
         with Session(self.engine) as session:
             row = session.get(TicketRecord, self.manifest["tickets"]["T001"])
-            row.title = "[DEMO T001] Operator edited demo ticket"; session.commit()
+            row.title = "Operator edited ticket"; session.commit()
         _, manifest = prepare_demo(self.control_url, self.target_name, manifest_path=self.manifest_path)
         self.assertEqual(manifest, self.manifest)
         with Session(self.engine) as session:
@@ -151,28 +153,27 @@ class DemoIntegrationTests(unittest.TestCase):
         self.assertEqual(demo_kpi["total_tickets"], 50)
         self.assertEqual(demo_kpi["data_scope"], "demo")
         self.assertTrue(demo_kpi["synthetic"])
-        self.assertTrue(demo_kpi["notes"].startswith("DEMO"))
 
-    def test_dashboard_banner_and_billing_guards_on_all_paid_entrypoints(self):
+    def test_product_pages_and_billing_guards_on_all_paid_entrypoints(self):
         for path in ("/desk", "/playground"):
             status, body = self.request("GET", path)
-            self.assertEqual(status, 200); self.assertIn("[DEMO]", body); self.assertIn("KPI są symulowane", body)
+            self.assertEqual(status, 200); self.assertNotIn("[DEMO]", body); self.assertNotIn("demo-banner", body)
         ticket = self.request("GET", f"/desk/api/tickets/{self.manifest['tickets']['T002']}")[1]["ticket"]
         for path in (f"/desk/api/tickets/{ticket['id']}/analyses", f"/desk/api/tickets/{ticket['id']}/analyses/"):
             self.assertEqual(self.request("POST", path, dict(request_id=str(uuid4()), expected_revision=ticket["revision"], mock=False))[0], 403)
-        self.assertEqual(self.request("POST", "/playground/generate", dict(ticket="DEMO", mock=False))[0], 403)
+        self.assertEqual(self.request("POST", "/playground/generate", dict(ticket="VPN", mock=False))[0], 403)
         _, settings = self.request("GET", "/desk/api/settings")
         for change in (dict(live_enabled=True), dict(daily_budget_usd=1), dict(request_cap_usd=.01), dict(automation_mock=False)):
             self.assertEqual(self.request("PUT", "/desk/api/settings", dict(settings, **change))[0], 403)
         self.assertEqual(self.request("PUT", "/desk/api/settings", settings)[0], 200)
-        self.assertEqual(self.request("POST", "/playground/generate", dict(ticket="DEMO", mock=True))[1]["estimated_cost_usd"], 0)
+        self.assertEqual(self.request("POST", "/playground/generate", dict(ticket="VPN", mock=True))[1]["estimated_cost_usd"], 0)
         # Only the demo process has a blank API key, the parent environment is untouched.
         self.assertEqual(demo_environment(self.url)["OPENAI_API_KEY"], "")
 
     def test_rag_works_and_mock_analysis_has_no_expected_answers_in_sources(self):
         sources = self.request("GET", "/desk/api/search?q=VPN")[1]
         self.assertTrue(sources)
-        self.assertTrue(all(source["title"].startswith("[DEMO ") for source in sources))
+        self.assertTrue(any("VPN" in source["title"] for source in sources))
         ticket = self.request("GET", f"/desk/api/tickets/{self.manifest['tickets']['T010']}")[1]["ticket"]
         status, result = self.request("POST", f"/desk/api/tickets/{ticket['id']}/analyses", dict(request_id=str(uuid4()), expected_revision=ticket["revision"], mock=True))
         self.assertEqual((status, result["mock"], result["cost_usd"]), (200, True, 0))

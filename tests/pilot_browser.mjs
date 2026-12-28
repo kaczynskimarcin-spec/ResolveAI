@@ -65,5 +65,5 @@ await browserScenario('pilot',async({evaluate,ready,navigate,cdp,requests,screen
   assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true);
   await screenshot('resolveai-pilot-mobile.png');
   assert.equal(requests.filter(r=>r.method==='POST'&&/\/advance$|\/semantic-search$|\/playground\/generate$/.test(r.url)).length,0);
-  console.log('PASS: authenticated pilot in Chrome — administrator accounts/KB/teams, forced password change, employee ownership and single submission, AI-off handoff, consultant restrictions and read-only knowledge, explicit paid gate, manual resolution/time/SLA/audit and mobile UI. No paid API.');
+  console.log('PASS: authenticated pilot in Chrome - administrator accounts/KB/teams, forced password change, employee ownership and single submission, AI-off handoff, consultant restrictions and read-only knowledge, explicit paid gate, manual resolution/time/SLA/audit and mobile UI. No paid API.');
 });

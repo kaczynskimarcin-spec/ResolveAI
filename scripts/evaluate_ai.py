@@ -8,12 +8,12 @@ from sqlalchemy.orm import Session
 
 from app.config import get_database_url
 from app.services.evaluation import evaluate_demo
-from scripts.seed_demo import demo_url
+from scripts.seed_demo import DATABASE, demo_url
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--database',default='resolveai_demo')
+    parser.add_argument('--database',default=DATABASE)
     parser.add_argument('--mode',choices=('text','hybrid_demo'),default='text')
     parser.add_argument('--predictions',type=Path,help='Optional independently generated JSON list, never sent to any model')
     parser.add_argument('--output',type=Path)

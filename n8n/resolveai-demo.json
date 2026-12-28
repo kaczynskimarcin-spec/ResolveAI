@@ -1,6 +1,6 @@
 {
   "id": "ResolveAIDemoV1",
-  "name": "ResolveAI [DEMO] — automatyczny triage",
+  "name": "ResolveAI - automatyczny triage (lokalnie)",
   "nodes": [
     {
       "id": "schedule",

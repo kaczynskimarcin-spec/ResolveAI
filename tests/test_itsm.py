@@ -44,7 +44,7 @@ class PortalSlaTests(unittest.TestCase):
         self.settings(sla_enabled=True)
         status, case = self.portal()
         self.assertEqual((status, case["state"]), (201, "recommended"))
-        self.assertIn("MOCK", case["answer"])
+        self.assertIn("Kroki pracownika:", case["answer"]); self.assertNotIn("MOCK", case["answer"])
         self.assertTrue(case["sources"])
         status, confirmed = self.decision(case, "confirm")
         self.assertEqual((status, confirmed["state"], confirmed["ticket_status"]), (200, "confirmed", "resolved"))

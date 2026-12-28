@@ -31,25 +31,25 @@ def main():
     if settings['live_enabled'] or settings['portal_live_enabled'] or not settings['automation_mock'] or settings['daily_budget_usd'] or settings['request_cap_usd']:
         raise RuntimeError('Paid API must remain blocked')
     call('POST','/portal/api/session')
-    payload=dict(request_id=str(uuid4()),title='[DEMO SELF-SERVICE] VPN timeout',description='VPN nie laczy, zwykle strony Internet dzialaja.',mock=True)
+    payload=dict(request_id=str(uuid4()),title='VPN timeout',description='VPN nie laczy, zwykle strony Internet dzialaja.',mock=True)
     case=call('POST','/portal/api/cases',payload)
     assert case['state']=='recommended' and case['mock'] is True
     assert call('POST','/portal/api/cases',payload)['ticket_id']==case['ticket_id']
     closed=call('POST',f"/portal/api/cases/{case['id']}/confirm",dict(expected_revision=case['revision']))
     assert closed['state']=='confirmed' and closed['ticket_status']=='resolved'
-    risk=call('POST','/portal/api/cases',dict(request_id=str(uuid4()),title='[DEMO] Podejrzane MFA VPN',description='Podejrzane MFA bez inicjowania logowania.',mock=True))
+    risk=call('POST','/portal/api/cases',dict(request_id=str(uuid4()),title='Podejrzane MFA VPN',description='Podejrzane MFA bez inicjowania logowania.',mock=True))
     assert risk['state']=='escalated' and risk['answer'] is None
     try: call('POST','/portal/api/cases',dict(payload,request_id=str(uuid4()),mock=False))
     except HTTPError as error: assert error.code==403
     else: raise RuntimeError('Paid portal not blocked')
     key=str(uuid4())
-    created=call('POST','/tickets',dict(title='[DEMO n8n ITSM] VPN i monitor',description='VPN timeout. Monitor stacji dokujacej nie dziala.'),{'Idempotency-Key':key})
+    created=call('POST','/tickets',dict(title='VPN i monitor',description='VPN timeout. Monitor stacji dokujacej nie dziala.'),{'Idempotency-Key':key})
     path=f"/desk/api/tickets/{created['id']}"
     wait(lambda: any(job['status']=='done' for job in call('GET',path)['automation']),'n8n did not route')
     detail=call('GET',path)
     assert len(detail['analyses'])==1 and detail['ticket']['supporting_team_ids']
-    wait(lambda: any(item['title'].startswith('[DEMO SLA]') and item['response_breached'] and item['resolution_breached'] for item in call('GET','/desk/api/sla')['items']),'SLA sweep not visible')
-    overdue=next(item for item in call('GET','/desk/api/sla')['items'] if item['title'].startswith('[DEMO SLA]'))
+    wait(lambda: any(item['title'].startswith('Dział księgowości') and item['response_breached'] and item['resolution_breached'] for item in call('GET','/desk/api/sla')['items']),'SLA sweep not visible')
+    overdue=next(item for item in call('GET','/desk/api/sla')['items'] if item['title'].startswith('Dział księgowości'))
     sla_detail=call('GET',f"/desk/api/tickets/{overdue['ticket_id']}")
     assert sla_detail['ticket']['escalated'] and sum(event['action']=='sla.breached' for event in sla_detail['audit'])==2
     for mode in ('text','hybrid_demo'):

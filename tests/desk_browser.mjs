@@ -19,8 +19,8 @@ await browserScenario("desk", async ({ origin, evaluate, ready, navigate, cdp, r
   await evaluate("var f = document.getElementById('settings-form'); f.elements.baseline_minutes.value = '20'; f.elements.hourly_cost_usd.value = '30'; f.requestSubmit()"); await ready();
   await click("document.querySelector('[data-view=knowledge]')"); await ready();
   await click("document.getElementById('new-document')"); await ready();
-  await evaluate("var f = document.getElementById('document-form'); f.elements.title.value = 'VPN — procedura testowa'; f.elements.content.value = 'VPN błąd połączenia: zbierz komunikat i skontaktuj się z zespołem sieci.'; f.requestSubmit()"); await ready();
-  assert.match(await evaluate("document.getElementById('knowledge-table').textContent"), /VPN — procedura testowa/);
+  await evaluate("var f = document.getElementById('document-form'); f.elements.title.value = 'VPN - procedura testowa'; f.elements.content.value = 'VPN błąd połączenia: zbierz komunikat i skontaktuj się z zespołem sieci.'; f.requestSubmit()"); await ready();
+  assert.match(await evaluate("document.getElementById('knowledge-table').textContent"), /VPN - procedura testowa/);
   await evaluate("var f = document.getElementById('search-form'); f.elements.query.value = 'VPN'; f.requestSubmit()"); await ready();
   assert.match(await evaluate("document.getElementById('search-results').textContent"), /procedura testowa/);
   await click("document.querySelector('[data-view=tickets]')"); await ready();
@@ -34,7 +34,7 @@ await browserScenario("desk", async ({ origin, evaluate, ready, navigate, cdp, r
   await evaluate("const b = document.querySelector('#detail-content .mode-box button.primary'); b.click(); b.click()"); await ready();
   assert.equal(generations().length, 1, "Double click must cause one analysis request"); assert.equal(JSON.parse(generations()[0].body).mock, true);
   assert.match(await evaluate("document.getElementById('detail-content').textContent"), /cytowane/);
-  await evaluate("document.querySelector('.review-note textarea').value = 'Zweryfikowano symulację'; Array.from(document.querySelectorAll('.analysis-card button')).find(b => b.textContent.includes('Zastosuj symulowaną')).click()"); await ready();
+  await evaluate("document.querySelector('.review-note textarea').value = 'Zweryfikowano wynik'; Array.from(document.querySelectorAll('.analysis-card button')).find(b => b.textContent.includes('Zatwierdź klasyfikację')).click()"); await ready();
   assert.match(await evaluate("document.getElementById('detail-content').textContent"), /Przyjęta/);
   await evaluate("Array.from(document.querySelectorAll('.detail-tabs button')).find(b=>b.textContent==='Obsługa').click()");
   await evaluate("var f = document.querySelector('#detail-content form[data-work-form]'); f.elements.note.value = 'Niezapisana korekta'; f.elements.note.dispatchEvent(new Event('input', {bubbles:true}))");
@@ -51,6 +51,6 @@ await browserScenario("desk", async ({ origin, evaluate, ready, navigate, cdp, r
   assert.equal(data.ai_cost_usd, 0); assert.equal(data.analyzed_tickets, 0); assert.equal(data.automation_percent, null); assert.equal(data.estimated_gross_savings_usd, 7.5); assert.equal(data.average_handling_minutes, 5);
   await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
   assert.equal(await evaluate("document.documentElement.scrollWidth <= window.innerWidth"), true, "No mobile page overflow");
-  console.log("PASS: real Chrome — empty KPIs, teams, knowledge CRUD/search, ticket creation, click-only free AI, double-click guard, RAG citations, human approval, manual resolution/time, KPI formulas, safe text and mobile layout. No paid request sent.");
+  console.log("PASS: real Chrome - empty KPIs, teams, knowledge CRUD/search, ticket creation, click-only free AI, double-click guard, RAG citations, human approval, manual resolution/time, KPI formulas, safe text and mobile layout. No paid request sent.");
   console.log("Screenshots: temporary resolveai-desk-overview.png and resolveai-desk-ticket.png");
 });

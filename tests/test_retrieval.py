@@ -82,14 +82,14 @@ class RetrievalDemoTests(unittest.TestCase):
         with Session(self.engine) as session:
             before=[(t.id,t.title,t.description,t.status,t.priority,t.revision) for t in session.scalars(select(TicketRecord).order_by(TicketRecord.id))]
             custom=session.get(KnowledgeDocument,self.manifest['knowledge']['KB20'])
-            custom.content='DEMO — custom operator procedure';custom.version+=1;index_document(session,custom);session.commit()
+            custom.content='Custom operator procedure';custom.version+=1;index_document(session,custom);session.commit()
             first=improve_self_service(session);session.commit()
             self.assertEqual(first['updated'],19);self.assertEqual(first['skipped'],['KB20'])
             revision=session.get(DeskSettings,1).revision
             second=improve_self_service(session);session.commit()
             self.assertEqual(second['updated'],0);self.assertFalse(second['prompt_changed'])
             self.assertEqual(session.get(DeskSettings,1).revision,revision)
-            self.assertEqual(session.get(KnowledgeDocument,custom.id).content,'DEMO — custom operator procedure')
+            self.assertEqual(session.get(KnowledgeDocument,custom.id).content,'Custom operator procedure')
             self.assertEqual(before,[(t.id,t.title,t.description,t.status,t.priority,t.revision) for t in session.scalars(select(TicketRecord).order_by(TicketRecord.id))])
             self.assertEqual(load_dataset()[1],fingerprint)
             for key,(visible,content) in SELF_SERVICE_ARTICLES.items():

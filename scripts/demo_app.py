@@ -1,9 +1,9 @@
-"""Demo entry point. Operational AI stays mock; manual benchmark has a separate opt-in."""
+"""Local entry point with sample data. Paid AI stays blocked; the manual benchmark has a separate opt-in."""
 import json
 import os
 import re
 
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.config import get_database_url
@@ -11,7 +11,7 @@ from scripts.seed_demo import MARKER
 
 url = get_database_url()
 if not re.fullmatch(r"resolveai_demo(?:_[a-z0-9_]{1,40})?", url.database or "") or url.host not in {"localhost", "127.0.0.1", "::1"}:
-    raise RuntimeError("Demo requires a separate local resolveai_demo database. Start with python -m scripts.run_demo.")
+    raise RuntimeError("Demo requires a separate local resolveai_demo database. Start with python -m scripts.start.")
 os.environ["OPENAI_API_KEY"] = ""
 os.environ["OPENAI_MODEL"] = "mock-only-demo"
 os.environ["AUTOMATION_TOKEN"] = os.environ.get("DEMO_AUTOMATION_TOKEN", "")
@@ -24,10 +24,6 @@ with engine.connect() as connection:
     seeded = connection.scalar(text("SELECT count(*) FROM desk_audit WHERE action = 'demo.seeded'")) if marker == MARKER else 0
 if marker != MARKER or seeded != 1:
     raise RuntimeError("Database is not an initialized ResolveAI demo. Run python -m scripts.seed_demo first.")
-
-BANNER = ('<div class="demo-banner" role="note">Środowisko testowe · Fikcyjne dane i procedury. '
-          'KPI są symulowane i oddzielone od danych rzeczywistych.</div>')
-
 
 @app.middleware("http")
 async def demo_guard(request, call_next):
@@ -51,16 +47,10 @@ async def demo_guard(request, call_next):
             or payload.get("automation_mock", True) is not True or payload.get("daily_budget_usd", 0) != 0
             or payload.get("request_cap_usd", 0) != 0))
         if unsafe:
-            return JSONResponse({"detail": "DEMO: płatne AI jest zablokowane. Automatyzacja może używać wyłącznie mock."}, status_code=403)
+            return JSONResponse({"detail": "Płatne AI jest zablokowane w tej instalacji. Dostępne są reguły lokalne."}, status_code=403)
     response = await call_next(request)
     if response.status_code == 200 and request.url.path.rstrip("/") == "/desk/api/overview":
         payload = json.loads(b"".join([part async for part in response.body_iterator]))
         payload.update(data_scope="demo", synthetic=True)
-        payload["notes"] = "DEMO — wszystkie KPI wyłącznie symulowane, oddzielone od rzeczywistej bazy. " + payload["notes"]
         return JSONResponse(payload, headers={key: value for key, value in response.headers.items() if key.lower() != "content-length"})
-    if response.status_code == 200 and request.url.path.rstrip("/") in {"/desk", "/playground", "/portal"}:
-        body = b"".join([part async for part in response.body_iterator]).decode("utf-8")
-        body = re.sub(r'<main(?:\s[^>]*)?>',lambda match:match.group(0)+BANNER,body,count=1)
-        body = body.replace("<title>", "<title>[DEMO] ", 1)
-        return HTMLResponse(body, headers={key: value for key, value in response.headers.items() if key.lower() != "content-length"})
     return response

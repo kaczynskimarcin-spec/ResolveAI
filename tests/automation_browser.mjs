@@ -1,4 +1,4 @@
-// The demo exactly as scripts.run_demo starts it: no n8n, no clicks by a consultant, no paid AI.
+// The demo exactly as scripts.start starts it: no n8n, no clicks by a consultant, no paid AI.
 import assert from 'node:assert/strict';
 import {browserScenario,until} from './browser_harness.mjs';
 
