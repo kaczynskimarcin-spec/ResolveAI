@@ -12,20 +12,20 @@ const employeeVisible=el('label',{class:'check'},el('input',{type:'checkbox',nam
 document.querySelector('#document-form .actions').before(employeeVisible,el('p',{class:'hint'},'Publikuj tylko bezpieczne instrukcje dla pracownika. Artykuły wewnętrzne pozostają poza portalem.'));
 const settingsGrid=document.querySelector('#settings-form .form-grid');
 settingsGrid.append(selectField('rag_mode','Dobór artykułów',[['text','Tekstowy'],['hybrid_demo','Hybrydowe · symulacja'],['semantic_openai','Semantyczne · tylko gotowy cache']], 'text'),
-  el('label',{class:'check'},el('input',{type:'checkbox',name:'sla_enabled'}),el('span',{},'Pilnuj terminów SLA',el('small',{},'Dotyczy nowych zgłoszeń. Czasy ustawisz w zakładce Terminy SLA.'))),
+  el('label',{class:'check'},el('input',{type:'checkbox',name:'sla_enabled'}),el('span',{},'Pilnuj terminów SLA',el('small',{},'Dotyczy nowych zgłoszeń. Czasy ustawisz w Raportach, w zakładce Terminy SLA.'))),
   el('label',{class:'check'},el('input',{type:'checkbox',name:'portal_live_enabled'}),el('span',{},'Zezwól na płatne AI w portalu',el('small',{},'Środowisko demo zawsze blokuje płatne wywołania.'))));
 
 let slaOffset=0;
 async function loadSla(){
   const data=await api('/desk/api/sla?'+new URLSearchParams({limit:30,offset:slaOffset}));
   const panel=$('view-sla');panel.querySelectorAll(':scope > :not(.page-heading)').forEach(item=>item.remove());
-  const form=el('form',{class:'policy-form'},el('h2',{},'Polityka dla nowych zgłoszeń'),el('p',{class:'hint'},'Minuty kalendarzowe UTC, 24/7. Zmiana polityki lub priorytetu nie resetuje zapisanych terminów. Brak kalendarzy i wstrzymań.'),
+  const form=el('form',{class:'policy-form'},el('h2',{},'Polityka dla nowych zgłoszeń'),el('p',{class:'hint'},'Minuty kalendarzowe UTC, 24/7. Zmiana polityki nie zmienia zapisanych terminów. Zmiana priorytetu przed pierwszą odpowiedzią dopasowuje termin. Brak kalendarzy i wstrzymań.'),
     el('label',{class:'check'},el('input',{type:'checkbox',name:'enabled',checked:data.enabled}),' Włącz SLA'));
   const body=el('tbody');
-  for(const policy of data.policies)body.append(el('tr',{},el('td',{},labels[policy.priority]),...['response','resolution'].map(kind=>el('td',{},el('input',{name:policy.priority+'_'+kind,type:'number',min:1,max:43200,required:true,value:policy[kind+'_minutes'],'aria-label':labels[policy.priority]+' '+kind})))));
+  for(const policy of data.policies)body.append(el('tr',{},el('td',{},labels[policy.priority]),...['response','resolution'].map(kind=>el('td',{},el('input',{name:policy.priority+'_'+kind,type:'number',min:1,max:43200,required:true,value:policy[kind+'_minutes'],'aria-label':labels[policy.priority]+' · '+(kind==='response'?'reakcja':'rozwiązanie')})))));
   form.append(el('div',{class:'table-scroll'},el('table',{},el('thead',{},el('tr',{},['Priorytet','Reakcja (min)','Rozwiązanie (min)'].map(text=>el('th',{},text)))),body)),el('button',{class:'primary'},'Zapisz politykę'));
   form.onsubmit=event=>{event.preventDefault();operate(async()=>{await api('/desk/api/sla','PUT',{revision:data.revision,enabled:form.elements.enabled.checked,policies:data.policies.map(policy=>({priority:policy.priority,response_minutes:Number(form.elements[policy.priority+'_response'].value),resolution_minutes:Number(form.elements[policy.priority+'_resolution'].value)}))});await loadSla();notice('Polityka zapisana. Istniejące terminy zachowano.');});};
-  panel.append(el('div',{class:'section-toolbar'},el('h2',{},'Monitor terminów'),action('Sprawdź terminy',async()=>{if(!discardChanges(panel))return;const result=await api('/desk/api/sla/sweep','POST');await loadSla();notice(`Sprawdzono: ${result.processed} zegarów. n8n sprawdza je również automatycznie.`);})),el('div',{id:'sla-table'}));
+  panel.append(el('div',{class:'section-toolbar'},el('h2',{},'Monitor terminów'),action('Sprawdź terminy',async()=>{if(!discardChanges(panel))return;const result=await api('/desk/api/sla/sweep','POST');await loadSla();notice(`Nowe przekroczenia: ${result.processed}. Terminy są też sprawdzane automatycznie.`);})),el('div',{id:'sla-table'}));
   if(window.resolveai?.environment==='pilot'&&window.resolveai.role!=='admin'){
     form.querySelectorAll('input').forEach(input=>{input.disabled=true;});form.querySelector('button').hidden=true;
   }

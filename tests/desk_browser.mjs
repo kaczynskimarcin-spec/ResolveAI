@@ -8,7 +8,7 @@ await browserScenario("desk", async ({ origin, evaluate, ready, navigate, cdp, r
   await navigate("/desk");
   await until(() => evaluate("document.querySelectorAll('.metric').length === 4"), "dashboard data"); await ready();
   assert.equal(generations().length, 0, "Page load must not generate AI analysis");
-  assert.match(await evaluate("document.getElementById('kpi-cards').textContent"), /Średni czas pracy—/);
+  assert.match(await evaluate("document.getElementById('kpi-cards').textContent"), /Czekają na odpowiedź0/);
   await screenshot("resolveai-desk-overview.png");
   await click("document.querySelector('[data-view=settings]')"); await ready();
   await evaluate("var f = document.getElementById('team-form'); f.elements.name.value = 'Zespół sieci'; f.elements.description.value = 'VPN i sieć'; f.requestSubmit()"); await ready();

@@ -46,11 +46,14 @@ await browserScenario('demo',async({origin,evaluate,ready,navigate,cdp,requests,
  assert.equal(await evaluate("document.querySelectorAll('#ticket-table tbody tr').length"),1);
  await evaluate("document.querySelector('#ticket-table tbody tr').click()");await ready();
  assert.equal(await evaluate("document.querySelector('.detail-tabs [aria-pressed=true]').textContent"),'Rozmowa','Waiting employee opens the conversation');
- await evaluate("document.querySelector('.use-answer').click()");
- assert.ok(await evaluate("document.querySelector('.conversation textarea').value.length>0"),'AI draft fills the reply');
+ assert.equal(await evaluate("document.querySelector('.conversation textarea').value"),'','Steps the employee already tried are not suggested again');
  await evaluate("document.querySelector('.conversation textarea').value='Sprawdzamy, oddzwonimy';document.querySelector('.conversation form').requestSubmit()");await ready();
  assert.equal(await evaluate("document.querySelector('.message.consultant p').textContent"),'Sprawdzamy, oddzwonimy');
  await screenshot('resolveai-conversation.png');
+ const answered=await evaluate('state.ticket.id');
+ assert.equal((await call('/desk/api/tickets/'+answered)).ticket.status,'in_progress','Replying takes the ticket');
+ await evaluate("document.querySelector('.conversation textarea').value='Gotowe';document.querySelector('.conversation [value=resolve]').click()");await ready();
+ assert.equal((await call('/desk/api/tickets/'+answered)).ticket.status,'resolved');
  await evaluate("document.querySelector('[data-close=ticket-dialog]').click();document.getElementById('ticket-reset').click()");await ready();
  await evaluate("document.querySelector('[data-view=analytics]').click()");await ready();
  assert.match(await evaluate("document.getElementById('view-analytics').textContent"),/DANE SYMULOWANE/);

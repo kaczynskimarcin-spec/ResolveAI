@@ -164,7 +164,7 @@ await browserScenario('desk',async({origin,evaluate,ready,navigate,cdp,requests,
   await screenshot('resolveai-reports-redesign.png');
   // Comfort: live filters, tiles leading to work, row click, one-click start, prev/next and detail refresh with focus inside.
   await evaluate("document.querySelector('#kpi-cards button:nth-child(2)').click()");await ready();
-  await until(()=>evaluate("state.view==='tickets'&&!state.busy&&document.getElementById('only-unassigned').checked"),'tile opens the filtered queue');
+  await until(()=>evaluate("state.view==='tickets'&&!state.busy&&document.getElementById('only-awaiting').checked"),'tile opens the filtered queue');
   assert.equal(await evaluate("document.getElementById('filter-count').textContent"),'1');
   await click("document.getElementById('ticket-reset')");
   await evaluate("var q=document.getElementById('ticket-query');q.focus();q.value='Audyt 0';q.dispatchEvent(new Event('input',{bubbles:true}));q.value='Audyt 09';q.dispatchEvent(new Event('input',{bubbles:true}));void 0");
@@ -179,6 +179,13 @@ await browserScenario('desk',async({origin,evaluate,ready,navigate,cdp,requests,
   await until(()=>evaluate("document.getElementById('detail-title').textContent.includes('w tle')"),'detail refreshes with focus on a dialog button');
   await click("Array.from(document.querySelectorAll('.quick-actions button')).find(b=>b.textContent==='Rozwiąż…')");
   assert.equal(await evaluate("document.querySelector('[data-work-form]').elements.status.value+document.activeElement.name"),'resolvednote');
+  // A solved ticket leads on: to the next one, or into a draft article that stays inactive.
+  await evaluate("state.queue=[state.ticket.id,state.ticket.id-1];document.querySelector('[data-work-form]').elements.note.value='Wymieniono przewód';document.querySelector('[data-work-form]').requestSubmit()");await ready();
+  assert.ok(await evaluate("Array.from(document.querySelectorAll('.quick-actions button')).some(b=>b.textContent.startsWith('Następne'))"));
+  await click("Array.from(document.querySelectorAll('.quick-actions button')).find(b=>b.textContent==='Zapisz jako instrukcję')");
+  assert.deepEqual(await evaluate("(()=>{const f=document.getElementById('document-form').elements;return [state.view,f.active.checked,f.content.value.includes('Rozwiązanie: Wymieniono przewód')]})()"),['knowledge',false,true]);
+  await click("document.querySelector('[data-close=document-dialog]')");await view('tickets');
+  await click("document.getElementById('ticket-reset')");await click("document.querySelector('#ticket-table tbody tr')");
   await click("document.querySelector('[data-close=ticket-dialog]')");
   await click("document.getElementById('ticket-reset')");
   await click("document.querySelector('#ticket-table tbody tr')");

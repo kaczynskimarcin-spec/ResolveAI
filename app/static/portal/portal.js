@@ -12,7 +12,7 @@ function instruction(text){
   for(const line of lines.slice(start+1)){
     if(/^\d+\.\s/.test(line))picked.push(line);
     else if(/^Weryfikacja:/.test(line)){picked.push('',line.replace(/^Weryfikacja:\s*/,'Sprawdź: '));}
-    else if(/^Przerwij/.test(line)){picked.push('',line);break;}
+    else if(/^Przerwij/.test(line)){picked.push('',line.replace(/^Przerwij[^:]*:\s*/,'Przerwij i przekaż sprawę konsultantowi, jeśli: '));break;}
     else if(line.trim()&&picked.length&&!/:$/.test(line))picked[picked.length-1]+=' '+line.trim();
   }
   return picked.join('\n');
@@ -66,7 +66,8 @@ async function open(id,focus=false){
   }
   if(item.answer){
     const answer=node('div',instruction(item.answer));answer.className='answer';detail.append(node('h3','Zrób to teraz'),answer);
-    for(const source of item.sources){const sourceDetail=node('details','');sourceDetail.className='source';sourceDetail.append(node('summary',source.title+' · wersja '+source.version),node('p',source.excerpt));detail.append(sourceDetail);}
+    const sources=node('details','');sources.className='source';sources.append(node('summary','Pełna instrukcja z bazy wiedzy'));if(item.sources.length)detail.append(sources);
+    for(const source of item.sources){const sourceDetail=node('details','');sourceDetail.className='source';sourceDetail.append(node('summary',source.title+' · wersja '+source.version),node('p',source.excerpt));sources.append(sourceDetail);}
   }else{
     const descriptions={processing:'Przygotowujemy instrukcję. Pojawi się tu sama, nie wysyłaj kolejnego zgłoszenia.',confirmed:'Rozwiązanie potwierdzone. Sprawa jest zakończona.',operator_resolved:'Konsultant zakończył obsługę tej sprawy.',escalated:'Sprawa trafiła do konsultanta. Nie musisz zgłaszać jej ponownie.',unavailable:'Ta sprawa nie jest już dostępna w tej sesji.'};
     detail.append(node('p',descriptions[item.state]||'Brak zatwierdzonej instrukcji samoobsługi. Przekaż sprawę do konsultanta. Nie podawaj haseł ani kodów dostępu.'));

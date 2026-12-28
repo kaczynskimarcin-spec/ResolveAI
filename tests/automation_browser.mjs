@@ -23,6 +23,12 @@ await browserScenario('showcase',async({evaluate,ready,navigate,requests,screens
  assert.ok(await evaluate("document.getElementById('detail').textContent.includes('Zajmuje się: Security Operations')"));
  await screenshot('resolveai-portal-routed.png');
 
+ const draft=await evaluate("fetch('/desk/api/tickets/"+phishing.id+"').then(r=>r.json()).then(d=>d.analyses[0].result.proposed_response)");
+ assert.match(draft,/^Dzień dobry/);assert.doesNotMatch(draft,/laptop|MOCK|Triage/,'The draft never quotes an article about another problem');
+ const printer=await report('Drukarka nie drukuje, papier jest');
+ assert.equal(printer.portal.state,'recommended');
+ await evaluate(`current=null;document.querySelector('.case[data-id="${phishing.portal.id}"]').click()`);await ready();
+
  // A ticket phoned in to the desk is routed by the built-in worker.
  const phoned=await evaluate("fetch('/tickets',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'VPN rozłącza się',description:'VPN timeout, Internet działa'})}).then(r=>r.json())");
  await until(()=>evaluate(`fetch('/desk/api/tickets/${phoned.id}').then(r=>r.json()).then(d=>d.automation[0]?.status==='done'&&d.ticket.category==='network'&&!!d.ticket.team_id)`),'worker routes the ticket');

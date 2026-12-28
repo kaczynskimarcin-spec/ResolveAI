@@ -122,11 +122,11 @@ async function showView(name) {
   if(!loaders[name])name='overview';if(window.resolveai?.environment==='pilot'&&window.resolveai.role!=='admin'&&['settings','evaluation'].includes(name))name='overview';
   if(name==='evaluation'&&!state.technical)name='settings';
   if(!discardChanges()){history.replaceState(null,'','#'+state.view);return;}
-  const group=['tickets','analyses','sla'].includes(name)?'tickets':name==='evaluation'?'settings':name;
+  const group=['analytics','analyses','sla'].includes(name)?'analytics':name==='evaluation'?'settings':name;
   document.querySelectorAll(".view").forEach(view => { view.hidden = view.id !== `view-${name}`; });
   document.querySelectorAll('.sidebar .nav').forEach(button=>{button.classList.toggle('active',button.dataset.view===group);button.setAttribute('aria-current',button.dataset.view===group?'page':'false');});
   if(matchMedia('(max-width:760px)').matches)document.querySelector('.sidebar .nav.active')?.scrollIntoView({block:'nearest',inline:'nearest'});
-  $('ticket-tabs').hidden=group!=='tickets';$('settings-tabs').hidden=group!=='settings'||!state.technical;
+  $('report-tabs').hidden=group!=='analytics';$('settings-tabs').hidden=group!=='settings'||!state.technical;
   document.querySelectorAll('.section-tabs button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.view===name)));
   state.view=name;if(location.hash!=='#'+name){if(location.hash)history.pushState(null,'','#'+name);else history.replaceState(null,'','#'+name);}
   $('notice').hidden=true;
@@ -151,9 +151,9 @@ async function loadOverview(background=false) {
   ticketTable("urgent-table", urgent.items, "Brak otwartych zgłoszeń. Wszystko obsłużone.");
   const cards = [
     [{ status: "open" }, "Otwarte zgłoszenia", format((data.status_counts.new || 0) + (data.status_counts.in_progress || 0), 0), `${format(data.status_counts.new || 0, 0)} nowych · ${data.total_tickets} łącznie z rozwiązanymi`],
-    [{ status: "open", unassigned: true }, "Nieprzypisane", format(data.unassigned, 0), "Otwarte, bez zespołu odpowiedzialnego"],
+    [{ status: "open", awaiting: true }, "Czekają na odpowiedź", format(data.awaiting, 0), "Pracownik napisał jako ostatni"],
+    [{ status: "open", overdue: true }, "Po terminie", format(data.overdue, 0), "Minął termin odpowiedzi lub rozwiązania"],
     [{ status: "open", escalated: true }, "Eskalacje", format(data.escalated, 0), "Wymagają konsultanta lub specjalisty"],
-    [null, "Średni czas pracy", data.average_handling_minutes == null ? "—" : `${format(data.average_handling_minutes)} min`, `${data.tracked_resolved_tickets} rozwiązanych zgłoszeń z ewidencją czasu`],
   ];
   $("kpi-cards").replaceChildren(...cards.map(([filters, title, value, note]) => el(filters ? "button" : "div", filters ? { type: "button", class: "metric", onclick: () => operate(() => openQueue(filters)) } : { class: "metric" }, el("span", { class: "metric-label" }, title), el("span", { class: "metric-value" }, value), el("span", { class: "metric-note" }, note), filters ? el("span", { class: "metric-link" }, "Pokaż zgłoszenia →") : null)));
   $("status-chart").replaceChildren(...["new", "in_progress", "resolved"].map(key => el("button", { type: "button", class: "chart-row", title: "Pokaż w kolejce", onclick: () => operate(() => openQueue({ status: key })) }, el("span", {}, labels[key]), el("progress", { max: Math.max(data.total_tickets, 1), value: data.status_counts[key] || 0, "aria-label": labels[key] }), el("span", {}, format(data.status_counts[key] || 0, 0)))));
@@ -167,19 +167,31 @@ async function loadOverview(background=false) {
 $("overview-queue").onclick = () => operate(() => openQueue());
 $("overview-refresh").onclick = () => operate(loadOverview);
 
+// One deadline at a time: the reply first, then the solution.
+function nextDue(sla) { return sla.response_pending ? sla.response_due : sla.resolution_due; }
+function dueText(sla) {
+  const minutes = Math.round((new Date(nextDue(sla)) - Date.now()) / 60000), size = Math.abs(minutes);
+  const span = size < 60 ? `${size} min` : size < 2880 ? `${Math.round(size / 60)} godz.` : `${Math.round(size / 1440)} dni`;
+  return minutes < 0 ? `${span} po terminie` : `za ${span}`;
+}
+function dueBadge(ticket, sla) {
+  if (!sla || ticket.status === "resolved") return null;
+  const minutes = (new Date(nextDue(sla)) - Date.now()) / 60000;
+  const item = badge(`${sla.response_pending ? "Odpowiedź" : "Rozwiązanie"} ${dueText(sla)}`, minutes < 0 ? "bad" : minutes < 30 ? "warn" : "neutral");
+  item.title = date(nextDue(sla)); return item;
+}
 async function loadTeams() { const epoch=state.epoch;const teams=await api("/desk/api/teams");if(epoch===state.epoch)state.teams=teams; }
 function ticketTable(container, items, empty) {
   // Only what is needed to pick the next ticket; the rest is in its details.
   const withSla = items.some(ticket => ticket.sla);
   table(container, ["Zgłoszenie", "Status", "Priorytet", "Zespół", ...(withSla ? ["Termin"] : [])], items.map(ticket => {
-    const late = ticket.sla && (ticket.sla.response_breached || ticket.sla.resolution_breached);
     const review = ticket.analysis?.status === "completed" && ticket.analysis.review === "pending" && ticket.status !== "resolved";
     return [
       el("div", {}, action(`#${ticket.id} · ${ticket.title}`, () => openTicket(ticket.id), "text-button"), el("small", {}, date(ticket.created_at), ticket.awaiting_reply ? badge("Czeka na odpowiedź", "blue") : null, ticket.escalated ? badge("Eskalacja", "bad") : null, review ? badge("Rekomendacja do oceny", "warn") : null)),
       badge(ticket.status, ticket.status === "resolved" ? "good" : ticket.status === "new" ? "blue" : "neutral"),
       ticket.priority === "high" ? badge("high", "bad") : labels[ticket.priority],
       ticket.team_id == null ? el("span", { class: "muted" }, "Nieprzypisane") : teamName(ticket.team_id),
-      ...(withSla ? [ticket.sla ? el("div", {}, date(ticket.sla.resolution_due), late ? el("small", {}, badge("Po terminie", "bad")) : null) : "—"] : []),
+      ...(withSla ? [dueBadge(ticket, ticket.sla) || "—"] : []),
     ];
   }), empty, index => openTicket(items[index].id));
 }
@@ -212,15 +224,15 @@ $('ticket-filters').onsubmit=event=>{event.preventDefault();operate(filterTicket
 $('ticket-filters').addEventListener('change',event=>{if(event.target.type!=='search')quietly(filterTickets);});
 liveSearch($('ticket-query'),filterTickets);
 $('ticket-reset').onclick=()=>{$('ticket-filters').reset();$('ticket-filters').requestSubmit();};
-async function openQueue({status='open',unassigned=false,escalated=false,overdue=false}={}){
+async function openQueue({status='open',unassigned=false,escalated=false,overdue=false,awaiting=false}={}){
   $('ticket-filters').reset();$('ticket-status').value=status;
-  $('only-unassigned').checked=unassigned;$('only-escalated').checked=escalated;$('only-overdue').checked=overdue;
+  $('only-unassigned').checked=unassigned;$('only-escalated').checked=escalated;$('only-overdue').checked=overdue;$('only-awaiting').checked=awaiting;
   readTicketFilters();await showView('tickets');
 }
 $("tickets-prev").onclick = () => operate(async () => { state.ticketOffset = Math.max(0, state.ticketOffset - 30); await loadTickets(); });
 $("tickets-next").onclick = () => operate(async () => { state.ticketOffset += 30; await loadTickets(); });
 $("new-ticket").onclick = () => { $("create-form").reset();trackForm($('create-form')); $("create-dialog").showModal(); };
-$("create-form").onsubmit = event => { event.preventDefault(); operate(async () => { const form = event.target.elements; const body = { title: form.title.value, description: form.description.value, priority: form.priority.value }; const serialized = JSON.stringify(body); if (!state.createRequest || state.createRequest.body !== serialized) state.createRequest = { body: serialized, id: crypto.randomUUID() }; const ticket = await api("/tickets", "POST", body, { "Idempotency-Key": state.createRequest.id }); formBaselines.delete(event.target); $("create-dialog").close(); state.ticketOffset = 0; await loadTickets(); await openTicket(ticket.id); state.createRequest = null; }); };
+$("create-form").onsubmit = event => { event.preventDefault(); operate(async () => { const form = event.target.elements; const body = { title: form.title.value, description: form.description.value, priority: "medium" }; const serialized = JSON.stringify(body); if (!state.createRequest || state.createRequest.body !== serialized) state.createRequest = { body: serialized, id: crypto.randomUUID() }; const ticket = await api("/tickets", "POST", body, { "Idempotency-Key": state.createRequest.id }); formBaselines.delete(event.target); $("create-dialog").close(); $("ticket-filters").reset(); readTicketFilters(); await loadTickets(); await openTicket(ticket.id); state.createRequest = null; }); };
 
 async function openTicket(id, background = false) {
   const epoch=state.epoch;
@@ -229,7 +241,7 @@ async function openTicket(id, background = false) {
   if (background && (state.busy||epoch!==state.epoch||state.detailDirty || !$('ticket-dialog').open || state.ticket?.id !== id)) return;
   const scroll=background?$('ticket-dialog').scrollTop:null;
   const waiting=data.messages?.at(-1)?.author==='employee'&&data.ticket.status!=='resolved';
-  if(state.ticket?.id!==id)state.detailTab=waiting?'Rozmowa':data.ticket.status!=='resolved'&&data.analyses[0]?.status==='completed'&&data.analyses[0].review==='pending'?'Rekomendacje':'Obsługa';
+  if(state.ticket?.id!==id)state.detailTab=waiting?'Rozmowa':data.ticket.status!=='resolved'&&data.analyses[0]?.status==='completed'&&data.analyses[0].review==='pending'?'Rekomendacje':data.messages&&data.ticket.status!=='resolved'?'Rozmowa':'Obsługa';
   state.ticket = data.ticket;
   const ticket = data.ticket;
   state.detailDirty = false;
@@ -251,10 +263,14 @@ async function openTicket(id, background = false) {
   const queued = jobs.some(job => !["done", "escalated", "cancelled"].includes(job.status));
   state.detailPolling=queued||data.analyses.some(analysis=>analysis.status==='running');
   if (queued) { generate.dataset.locked = "true"; generate.disabled = true; generate.textContent = "Analiza w kolejce"; }
-  panel.replaceChildren(el("div", { class: "analysis-meta" }, badge(ticket.status), badge(ticket.priority, ticket.priority === "high" ? "bad" : "neutral"), ...(ticket.categories || [ticket.category]).map(category => badge(labels[category], "blue")), ticket.escalated ? badge("Eskalacja", "bad") : null), el("p", { class: "ticket-description" }, ticket.description), miniMetrics( `Utworzono: ${date(ticket.created_at)}`, `Czas pracy: ${format(ticket.handling_minutes)} min`, `Zespół: ${teamName(ticket.primary_team_id)}`, `Wspierające: ${(ticket.supporting_team_ids || []).map(teamName).join(", ") || "—"}`), el("div", { class: "mode-box" }, mode, el("p", { class: "hint" }, queued ? "n8n automatycznie analizuje nowe zgłoszenie. Nie klikaj Analizuj. Widok odświeża się co 5 sekund, dopóki nie edytujesz formularza." : "Analiza ręczna wymaga kliknięcia. Po włączeniu automatyzacji nowe zgłoszenia obsługuje n8n. OpenAI otrzymuje opis i maks. 3 fragmenty wiedzy. Mock jest bezpłatny."), el("div", { class: "actions" }, generate)));
+  panel.replaceChildren(el("div", { class: "analysis-meta" }, badge(ticket.status), badge(ticket.priority, ticket.priority === "high" ? "bad" : "neutral"), ...(ticket.categories || [ticket.category]).map(category => badge(labels[category], "blue")), ticket.escalated ? badge("Eskalacja", "bad") : null, dueBadge(ticket, data.sla)), el("p", { class: "ticket-description" }, ticket.description), miniMetrics(`Zespół: ${teamName(ticket.primary_team_id)}`, ...(ticket.supporting_team_ids?.length ? [`Wspierające: ${ticket.supporting_team_ids.map(teamName).join(", ")}`] : []), `Utworzono: ${date(ticket.created_at)}`, ...(ticket.handling_minutes ? [`Czas pracy: ${format(ticket.handling_minutes)} min`] : [])), el("div", { class: "mode-box" }, mode, el("p", { class: "hint" }, ""), el("div", { class: "actions" }, generate)));
+  const following = state.queue.indexOf(id) + 1;
+  const nextOpen = following ? state.queue[following] ?? state.queue.find(other => other !== id) : state.queue[0];
   panel.querySelector(".mini-metrics").after(el("div", { class: "actions quick-actions" },
     ticket.status === "new" ? action("Weź do obsługi", async () => { if(!discardChanges(panel)) return; await saveWork(ticket, { status: "in_progress", note: "Podjęto obsługę zgłoszenia." }); await openTicket(id); notice("Zgłoszenie jest w obsłudze."); }) : null,
-    ticket.status !== "resolved" ? el("button", { type: "button", class: "secondary", onclick: prepareResolution }, "Rozwiąż…") : null,
+    ticket.status !== "resolved" && !data.messages ? el("button", { type: "button", class: "secondary", onclick: prepareResolution }, "Rozwiąż…") : null,
+    ticket.status === "resolved" && nextOpen !== undefined ? action("Następne zgłoszenie →", async () => { if(!discardChanges(panel)) return; await openTicket(nextOpen); $("ticket-dialog").scrollTop = 0; }, "primary") : null,
+    ticket.status === "resolved" && (window.resolveai?.environment !== "pilot" || window.resolveai.role === "admin") ? action("Zapisz jako instrukcję", () => articleFrom(data)) : null,
     action("Odśwież", () => { if(discardChanges(panel)) return openTicket(id); }, "text-button")));
   const position=state.queue.indexOf(id);
   for (const [button, step] of [["detail-prev", -1], ["detail-next", 1]]) {
@@ -262,12 +278,11 @@ async function openTicket(id, background = false) {
     $(button).hidden=position<0;$(button).disabled=target===undefined;$(button).dataset.locked=String(target===undefined);
     $(button).onclick=()=>operate(async()=>{if(!discardChanges(panel))return;await openTicket(target);$("ticket-dialog").scrollTop=0;});
   }
-  if (data.sla) panel.append(el("section", {class:"detail-section"},el("h3",{},"Terminy SLA"),miniMetrics(`Reakcja do: ${date(data.sla.response_due)}`,`Rozwiązanie do: ${date(data.sla.resolution_due)}`,`Pierwsza odpowiedź: ${date(data.sla.first_response_at)}`),badge(data.sla.response_breached || data.sla.resolution_breached ? "Przekroczenie SLA" : "Terminy monitorowane",data.sla.response_breached || data.sla.resolution_breached ? "bad" : "neutral")));
-  if (jobs.length) panel.append(el("section", { class: "detail-section" }, el("h3", {}, "Workflow n8n"), jobs.map(job => el("div", { class: "audit-entry" }, badge(job.status), ` ${job.mock ? "MOCK" : "OPENAI"} · próby odbioru: ${job.attempts}`, job.error ? el("p", {}, job.error) : null))));
+  if (jobs.length) panel.append(el("section", { class: "detail-section" }, el("h3", {}, "Kolejka automatyzacji"), jobs.map(job => el("div", { class: "audit-entry" }, badge(job.status), ` ${job.mock ? "MOCK" : "OPENAI"} · próby odbioru: ${job.attempts}`, job.error ? el("p", {}, job.error) : null))));
   const analyses = el("section", { class: "detail-section" }, el("h3", {}, "Analizy i decyzje"));
   if (!data.analyses.length) analyses.append(el("p", { class: "hint" }, "Brak analiz. Zgłoszenie możesz obsłużyć ręcznie poniżej."));
   for (const analysis of data.analyses) analyses.append(analysisCard(analysis, ticket));
-  if (data.messages) panel.append(conversation(ticket, data.messages, waiting));
+  if (data.messages) panel.append(conversation(ticket, data.messages, waiting, data.analyses));
   panel.append(analyses, manualForm(ticket));
   panel.append(el("section", { class: "detail-section" }, el("h3", {}, "Historia operacyjna"), data.audit.map(entry => el("div", { class: "audit-entry" }, el("strong", {}, entry.action), el("small", {}, ` · ${entry.actor_name||entry.actor} · ${date(entry.created_at)}`), el("p", {}, JSON.stringify(entry.details))))));
   if (!$("ticket-dialog").open) $("ticket-dialog").showModal();
@@ -305,10 +320,10 @@ function organizeTicketDetail(panel){
   if(waiting)analyses.append(panel.querySelector('.mode-box')); // Decide first; another analysis is secondary.
   if(waiting)Array.from(tabs.children).find(button=>button.textContent==='Rekomendacje').dataset.count=waiting;
   // Keep the summary short; operational history is readable, payloads are technical-only.
-  const actions={ 'ticket.manual_update':'Obsługa zgłoszenia','analysis.requested':'Rozpoczęto analizę','analysis.completed':'Zakończono analizę','analysis.reviewed':'Oceniono rekomendację','analysis.accepted':'Zatwierdzono rekomendację','analysis.rejected':'Odrzucono rekomendację','ticket.escalated':'Eskalacja do konsultanta','portal.confirmed':'Pracownik potwierdził rozwiązanie','automation.routed':'Automatycznie przydzielono zespół','message.consultant':'Wysłano odpowiedź do pracownika','message.employee':'Wiadomość od pracownika','portal.reopened':'Sprawa otwarta ponownie','portal.submitted':'Zgłoszenie z portalu','portal.escalated':'Przekazano konsultantowi','ticket.created':'Utworzono zgłoszenie','ticket.updated':'Zmieniono zgłoszenie','sla.started':'Uruchomiono terminy SLA','sla.first_response':'Pierwsza odpowiedź','sla.breached':'Przekroczono termin SLA' };
+  const actions={ 'ticket.manual_update':'Obsługa zgłoszenia','analysis.requested':'Rozpoczęto analizę','analysis.completed':'Zakończono analizę','analysis.reviewed':'Oceniono rekomendację','analysis.accepted':'Zatwierdzono rekomendację','analysis.rejected':'Odrzucono rekomendację','ticket.escalated':'Eskalacja do konsultanta','portal.confirmed':'Pracownik potwierdził rozwiązanie','automation.routed':'Automatycznie przydzielono zespół','message.consultant':'Wysłano odpowiedź do pracownika','message.employee':'Wiadomość od pracownika','portal.reopened':'Sprawa otwarta ponownie','portal.submitted':'Zgłoszenie z portalu','portal.escalated':'Przekazano konsultantowi','ticket.created':'Utworzono zgłoszenie','ticket.updated':'Zmieniono zgłoszenie','sla.started':'Uruchomiono terminy SLA','sla.first_response':'Pierwsza odpowiedź','sla.breached':'Przekroczono termin SLA','sla.retargeted':'Dopasowano terminy do priorytetu','ticket.auto_triaged':'Automatycznie ustalono kategorię, priorytet i zespół','ticket.taken':'Podjęto obsługę','ticket.resolved_with_reply':'Zakończono odpowiedzią','automation.enqueued':'Dodano do automatycznej analizy','automation.claimed':'Rozpoczęto automatyczną obsługę','automation.escalated':'Automat przekazał sprawę konsultantowi' };
   history?.querySelectorAll('.audit-entry').forEach(entry=>{const code=entry.querySelector('strong');const detail=entry.querySelector('p');if(code){const key=code.textContent;code.textContent=actions[key]||key.replaceAll('.',' · ').replaceAll('_',' ');code.dataset.event=key;}if(detail){let value;try{value=JSON.parse(detail.textContent);}catch{}detail.textContent=value?.note||value?.reason||'';if(value)entry.append(el('details',{class:'technical-only'},el('summary',{},'Dane techniczne'),el('pre',{},JSON.stringify(value,null,2))));}});
   panel.querySelector('.mode-box .hint').textContent=state.detailPolling?'Analiza jest wykonywana automatycznie. Wynik pojawi się po zakończeniu.':'Rekomendacja jest szkicem. Konsultant zatwierdza klasyfikację i decyduje o obsłudze.';
-  for(const section of sections){if(section.querySelector('h3')?.textContent==='Workflow n8n')section.classList.add('technical-only');}
+  for(const section of sections){if(section.querySelector('h3')?.textContent==='Kolejka automatyzacji')section.classList.add('technical-only');}
   if(!talk)panel.querySelectorAll('.use-answer').forEach(button=>button.remove());
   panel.querySelectorAll('form').forEach(trackForm);
 }
@@ -320,48 +335,66 @@ function analysisCard(analysis, ticket) {
   if (result) {
     card.append(el("h3", {}, result.summary), el("div", { class: "analysis-meta" }, ...(result.categories || [result.category]).map(category => badge(labels[category], "blue")), badge(result.priority), badge(`Główny: ${teamName(result.primary_team_id ?? result.team_id)}`), ...(result.supporting_team_ids || []).map(id => badge(`Wsparcie: ${teamName(id)}`)), badge(`Pewność: ${format(result.confidence * 100)}%`), result.requires_human ? badge("Wymaga konsultanta", "warn") : null), el("p", {}, result.reason), el("h3", {}, "Propozycja odpowiedzi · szkic"), el("div", { class: "answer" }, result.proposed_response || "Brak propozycji."), result.proposed_response ? el("button", { type: "button", class: "secondary copy-answer", onclick: async event => { const button = event.target; try { await navigator.clipboard.writeText(result.proposed_response); button.textContent = "Skopiowano ✓"; } catch { button.textContent = "Nie udało się skopiować — zaznacz tekst ręcznie"; } setTimeout(() => { button.textContent = "Kopiuj odpowiedź"; }, 2500); } }, "Kopiuj odpowiedź") : null);
     if (result.proposed_response && ticket.status !== "resolved") card.lastElementChild.after(el("button", { type: "button", class: "secondary use-answer", onclick: () => useAnswer(result.proposed_response) }, "Użyj w rozmowie"));
-    card.append(el("h3", { class: "detail-section" }, "Źródła przekazane do modelu"));
+    card.append(el("h3", { class: "detail-section" }, "Źródła"));
     if (!analysis.sources.length) card.append(el("p", { class: "hint" }, "Brak pasujących źródeł. Zweryfikuj diagnozę i uzupełnij bazę wiedzy."));
-    for (const source of analysis.sources) card.append(el("details", { class: "source" }, el("summary", {}, `[${source.chunk_id}] ${source.title} · v${source.version}${result.citations.includes(source.chunk_id) ? " · cytowane" : ""}`), el("p", {}, source.excerpt)));
+    for (const source of analysis.sources) card.append(el("details", { class: "source" }, el("summary", {}, `${source.title} · v${source.version}${result.citations.includes(source.chunk_id) ? " · cytowane" : ""}`), el("p", {}, source.excerpt)));
     if (analysis.review === "pending") {
-      const note = el("textarea", { name:'review_note', rows: 2, maxLength: 2000, placeholder: "Uzasadnienie decyzji konsultanta", required: true });
-      const review = decision => async () => { if (!note.value.trim()) { notice("Dodaj komentarz uzasadniający decyzję.",true); return; } if (!note.reportValidity() || !discardChanges($("detail-content"),[reviewForm])) return; await api(`/desk/api/analyses/${analysis.id}/review`, "POST", { decision, expected_revision: ticket.revision, note: note.value }); await openTicket(ticket.id); notice("Decyzja zapisana w historii."); };
+      const note = el("textarea", { name:'review_note', rows: 2, maxLength: 2000, placeholder: "Wymagany tylko przy odrzuceniu" });
+      const review = decision => async () => { if (decision === "reject" && !note.value.trim()) { notice("Napisz krótko, co się nie zgadza.",true); note.focus(); return; } if (!note.reportValidity() || !discardChanges($("detail-content"),[reviewForm])) return; await api(`/desk/api/analyses/${analysis.id}/review`, "POST", { decision, expected_revision: ticket.revision, note: note.value }); await openTicket(ticket.id); notice("Decyzja zapisana w historii."); };
       const reviewForm=el('form',{class:'review-form'},el("label", { class: "review-note" }, "Komentarz do decyzji", note),el('div',{class:'actions'},el('button',{class:'primary'},analysis.mock?'Zastosuj symulowaną klasyfikację':'Zatwierdź klasyfikację i przydział'),action('Odrzuć rekomendację',review('reject'),'danger')));
       reviewForm.onsubmit=event=>{event.preventDefault();operate(review('accept'));};
       card.append(reviewForm,el("p", { class: "hint" }, "Zatwierdzenie zmienia klasyfikację i przydział. Nie zamyka zgłoszenia ani nie wysyła odpowiedzi."));
     }
   }
   const metrics = analysis.metrics || {};
-  card.append(miniMetrics( `Model: ${metrics.model || "—"}`, `Czas AI: ${metrics.elapsed_ms == null ? "—" : format(metrics.elapsed_ms / 1000, 2) + " s"}`, `Tokeny: ${metrics.input_tokens ?? "—"} wej. / ${metrics.output_tokens ?? "—"} wyj.`, `Koszt: ${usd(analysis.cost_usd)}`, `Rezerwacja: ${usd(analysis.reserved_usd)}`));
+  const usage = miniMetrics( `Model: ${metrics.model || "—"}`, `Czas AI: ${metrics.elapsed_ms == null ? "—" : format(metrics.elapsed_ms / 1000, 2) + " s"}`, `Tokeny: ${metrics.input_tokens ?? "—"} wej. / ${metrics.output_tokens ?? "—"} wyj.`, `Koszt: ${usd(analysis.cost_usd)}`, `Rezerwacja: ${usd(analysis.reserved_usd)}`);
+  usage.classList.add("technical-only"); card.append(usage);
   return card;
 }
 // The API replaces the whole work record, so start from the current values.
 function saveWork(ticket, changes) {
   return api(`/desk/api/tickets/${ticket.id}/work`, "PATCH", { expected_revision: ticket.revision, category: ticket.category, categories: ticket.categories, primary_team_id: ticket.primary_team_id, supporting_team_ids: ticket.supporting_team_ids, status: ticket.status, priority: ticket.priority, escalated: ticket.escalated, escalation_reason: ticket.escalation_reason, add_handling_minutes: 0, record_response: false, ...changes });
 }
-function conversation(ticket, messages, waiting) {
+function conversation(ticket, messages, waiting, analyses) {
   const body = el("textarea", { name: "body", rows: 3, required: true, maxLength: 4000, placeholder: "Napisz do pracownika. Zobaczy odpowiedź w portalu." });
-  const form = el("form", {}, el("label", {}, "Twoja odpowiedź", body), el("button", { class: "primary" }, "Wyślij odpowiedź"));
+  const closed = ticket.status === "resolved";
+  // The first reply starts from the draft of the latest analysis; a person always reads and sends it.
+  const draft = !closed && !messages.some(item => item.author === "consultant") && analyses.find(item => item.status === "completed" && !["rejected", "stale"].includes(item.review))?.result?.proposed_response;
+  const usable = draft && !/^Kroki pracownika:/m.test(draft); // The employee has already tried those steps.
+  if (usable) { body.value = draft; body.rows = 9; }
+  const form = el("form", {}, el("label", {}, "Twoja odpowiedź", body), usable ? el("p", { class: "hint" }, "Szkic AI. Sprawdź i popraw przed wysłaniem.") : null,
+    el("div", { class: "actions" }, el("button", { class: "primary" }, "Wyślij"), closed ? null : el("button", { class: "secondary", value: "resolve" }, "Wyślij i zakończ")));
   let sending = null;
-  form.onsubmit = event => { event.preventDefault(); operate(async () => {
+  form.onsubmit = event => { event.preventDefault(); const resolve = event.submitter?.value === "resolve"; operate(async () => {
     if (!discardChanges($("detail-content"), [form])) return;
     // The same text keeps its identifier, so retrying after a lost response cannot send it twice.
-    if (sending?.text !== body.value) sending = { text: body.value, id: crypto.randomUUID() };
-    await api(`/desk/api/tickets/${ticket.id}/messages`, "POST", { request_id: sending.id, body: body.value });
-    state.detailTab = "Rozmowa"; await openTicket(ticket.id); notice("Odpowiedź wysłana. Pracownik zobaczy ją w portalu.");
+    if (sending?.text !== body.value || sending.resolve !== resolve) sending = { text: body.value, resolve, id: crypto.randomUUID() };
+    await api(`/desk/api/tickets/${ticket.id}/messages`, "POST", { request_id: sending.id, body: body.value, resolve, seen_messages: messages.length });
+    state.detailTab = "Rozmowa"; await openTicket(ticket.id); notice(resolve ? "Odpowiedź wysłana, zgłoszenie zakończone. Pracownik może je otworzyć ponownie." : "Odpowiedź wysłana. Pracownik zobaczy ją w portalu.");
   }); };
   return el("section", { class: "detail-section conversation", ...(waiting ? { "data-waiting": "true" } : {}) }, el("h3", {}, "Rozmowa z pracownikiem"),
     messages.length ? el("div", { class: "thread" }, messages.map(item => el("div", { class: `message ${item.author}` }, el("small", {}, `${item.name} · ${date(item.created_at)}`), el("p", {}, item.body)))) : el("p", { class: "hint" }, "Nie ma jeszcze wiadomości."), form);
 }
+// A solved case becomes a draft article; a person checks it before it is used anywhere.
+async function articleFrom(data) {
+  const answer = data.messages?.filter(item => item.author === "consultant").at(-1)?.body
+    || data.audit.find(entry => entry.action === "ticket.manual_update" && entry.details.status === "resolved")?.details.note || "";
+  $("ticket-dialog").close(); await showView("knowledge"); await editDocument(null);
+  const fields = $("document-form").elements;
+  fields.title.value = data.ticket.title; fields.active.checked = false;
+  fields.content.value = `Samoobsługa: NIE.\nProblem: ${data.ticket.description}\nRozwiązanie: ${answer}`;
+  notice("Szkic instrukcji ze zgłoszenia. Usuń dane osobowe, popraw treść i zaznacz „Aktywny”, gdy jest gotowa.");
+}
+const portalReady = text => /^Samoobsługa: TAK\.$/m.test(text) && /^Kroki pracownika:\s*\n1\. .+\n2\. /m.test(text) && /^Weryfikacja: .{15,}/m.test(text) && /^Przerwij/m.test(text);
 function useAnswer(text) {
   const body = document.querySelector(".conversation textarea");
-  if (body.value.trim() && !confirm("Zastąpić wpisaną odpowiedź szkicem AI?")) return;
+  if (body.value.trim() && body.value !== text && !confirm("Zastąpić wpisaną odpowiedź szkicem AI?")) return;
   body.value = text; state.detailDirty = true;
   Array.from(document.querySelectorAll(".detail-tabs button")).find(button => button.textContent === "Rozmowa").click(); body.focus();
 }
 function manualForm(ticket) {
   const form = el("form", { class: "detail-section",'data-work-form':'' }, el("h3", {}, "Obsługa zgłoszenia"));
-  form.append(el("div", { class: "form-grid" }, selectField("status", "Status", ["new", "in_progress", "resolved"].map(key => [key, labels[key]]), ticket.status), selectField("priority", "Priorytet", ["low", "medium", "high"].map(key => [key, labels[key]]), ticket.priority), selectField("team_id", "Zespół", teamOptions(), ticket.team_id), selectField("category", "Kategoria", categoryOptions, ticket.category)), el("label", { class: "check" }, el("input", { type: "checkbox", name: "escalated", checked: ticket.escalated }), "Eskalacja do konsultanta / specjalisty"), el("label", {}, "Powód eskalacji", el("input", { name: "escalation_reason", value: ticket.escalation_reason, maxLength: 2000 })), el("label", {}, "Dodaj czas pracy (minuty)", el("input", { name: "add_handling_minutes", type: "number", min: 0, max: 480, step: 0.1, value: 0, required: true })), el("label", {}, "Notatka konsultanta", el("textarea", { name: "note", required: true, rows: 2, maxLength: 2000, placeholder: "Co zrobiono lub ustalono? Trafi do historii zgłoszenia." })), el("div", { class: "form-footer" }, el("button", { class: "primary" }, "Zapisz obsługę zgłoszenia")));
+  form.append(el("div", { class: "form-grid" }, selectField("status", "Status", ["new", "in_progress", "resolved"].map(key => [key, labels[key]]), ticket.status), selectField("priority", "Priorytet", ["low", "medium", "high"].map(key => [key, labels[key]]), ticket.priority), selectField("team_id", "Zespół", teamOptions(), ticket.team_id), selectField("category", "Kategoria", categoryOptions, ticket.category)), el("label", { class: "check" }, el("input", { type: "checkbox", name: "escalated", checked: ticket.escalated }), "Wymaga specjalisty"), el("label", {}, "Powód eskalacji", el("input", { name: "escalation_reason", value: ticket.escalation_reason, maxLength: 2000 })), el("label", {}, "Dodaj czas pracy (minuty)", el("input", { name: "add_handling_minutes", type: "number", min: 0, max: 480, step: 0.1, value: 0, required: true })), el("label", {}, "Notatka wewnętrzna (opcjonalnie)", el("textarea", { name: "note", rows: 2, maxLength: 2000, placeholder: "Trafi do historii zgłoszenia. Pracownik jej nie zobaczy." })), el("div", { class: "form-footer" }, el("button", { class: "primary" }, "Zapisz")));
   form.elements.team_id.replaceChildren(el('option',{value:''},'Nieprzypisane'),...teamChoices([ticket.team_id]).map(([value,text])=>el('option',{value,selected:Number(value)===ticket.team_id},text)));
   const extras=(ticket.categories||[]).length>1||(ticket.supporting_team_ids||[]).length>0;
   form.querySelector(".form-grid").after(el("details", { class: "more-fields", open: extras }, el("summary", {}, "Dodatkowe kategorie i zespoły wspierające"), multiField("categories", "Pozostałe kategorie", categoryOptions, (ticket.categories || []).filter(category => category !== ticket.category)), multiField("supporting_team_ids", "Zespoły wspierające", teamChoices(ticket.supporting_team_ids||[]), ticket.supporting_team_ids || [])));
@@ -371,7 +404,11 @@ function manualForm(ticket) {
   const reason=form.elements.escalation_reason;
   const updateEscalation=()=>{reason.required=form.elements.escalated.checked;reason.parentElement.hidden=!form.elements.escalated.checked;};
   form.elements.escalated.addEventListener('change',updateEscalation);updateEscalation();
-  form.onsubmit = event => { event.preventDefault(); operate(async () => { if(!discardChanges($("detail-content"),[form]))return; const f = form.elements; const primary = f.team_id.value ? Number(f.team_id.value) : null; const support = checkedValues(form, "supporting_team_ids").map(Number); if (support.includes(primary)) throw new Error("Główny zespół nie może być jednocześnie wspierającym."); await saveWork(ticket, { category: f.category.value, categories: [f.category.value, ...checkedValues(form, "categories").filter(value => value !== f.category.value)], primary_team_id: primary, supporting_team_ids: support, status: f.status.value, priority: f.priority.value, escalated: f.escalated.checked, escalation_reason: f.escalation_reason.value, add_handling_minutes: Number(f.add_handling_minutes.value), note: f.note.value, record_response: f.record_response.checked }); await openTicket(ticket.id); notice("Zapisano ręczną obsługę i czas pracy."); }); };
+  // Rare fields stay out of the way until needed.
+  const more=form.querySelector('.more-fields');more.querySelector('summary').textContent='Więcej: specjalista, czas pracy, dodatkowe zespoły';
+  if(ticket.escalated)more.open=true;
+  more.append(form.elements.escalated.parentElement,reason.parentElement,form.elements.add_handling_minutes.parentElement,form.elements.record_response.parentElement);
+  form.onsubmit = event => { event.preventDefault(); operate(async () => { if(!discardChanges($("detail-content"),[form]))return; const f = form.elements; const primary = f.team_id.value ? Number(f.team_id.value) : null; const support = checkedValues(form, "supporting_team_ids").map(Number); if (support.includes(primary)) throw new Error("Główny zespół nie może być jednocześnie wspierającym."); await saveWork(ticket, { category: f.category.value, categories: [f.category.value, ...checkedValues(form, "categories").filter(value => value !== f.category.value)], primary_team_id: primary, supporting_team_ids: support, status: f.status.value, priority: f.priority.value, escalated: f.escalated.checked, escalation_reason: f.escalation_reason.value, add_handling_minutes: Number(f.add_handling_minutes.value), note: f.note.value, record_response: f.record_response.checked }); await openTicket(ticket.id); notice("Zapisano."); }); };
   return form;
 }
 
@@ -406,7 +443,7 @@ async function editDocument(id) {
   trackForm(form);
 }
 $("new-document").onclick = () => operate(() => editDocument(null));
-$("document-form").onsubmit = event => { event.preventDefault(); operate(async () => { const f = event.target.elements; const body = { title: f.title.value, content: f.content.value, active: f.active.checked, employee_visible: f.employee_visible.checked }; if (state.document) body.version = state.document.version; await api(state.document ? `/desk/api/knowledge/${state.document.id}` : "/desk/api/knowledge", state.document ? "PUT" : "POST", body); formBaselines.delete(event.target); $("document-dialog").close(); await loadKnowledge(); notice("Zapisano artykuł. Nowa treść jest już używana w odpowiedziach."); }); };
+$("document-form").onsubmit = event => { event.preventDefault(); operate(async () => { const f = event.target.elements; const body = { title: f.title.value, content: f.content.value, active: f.active.checked, employee_visible: f.employee_visible.checked }; if (state.document) body.version = state.document.version; await api(state.document ? `/desk/api/knowledge/${state.document.id}` : "/desk/api/knowledge", state.document ? "PUT" : "POST", body); formBaselines.delete(event.target); $("document-dialog").close(); await loadKnowledge(); notice(!body.active ? "Zapisano szkic. Zacznie działać po zaznaczeniu „Aktywny”." : body.employee_visible && !portalReady(body.content) ? "Zapisano. Portal nie pokaże tej instrukcji sam: brakuje układu „Kroki pracownika / Weryfikacja / Przerwij”." : "Zapisano artykuł. Nowa treść jest już używana w odpowiedziach."); }); };
 $("delete-document").onclick = () => { if (!confirm("Usunąć artykuł? Zapisane analizy zachowają historyczne fragmenty źródeł.")) return; operate(async () => { await api(`/desk/api/knowledge/${state.document.id}`, "DELETE"); formBaselines.delete($("document-form")); $("document-dialog").close(); await loadKnowledge(); notice("Usunięto artykuł."); }); };
 $("search-form").onsubmit = event => { event.preventDefault(); operate(async () => { const sources = await api(`/desk/api/search?${new URLSearchParams({ q: event.target.elements.query.value })}`); $("search-results").replaceChildren(...(sources.length ? sources.map(source => el("div", { class: "source" }, el("strong", {}, `${source.title} · v${source.version}`), el("p", {}, source.excerpt))) : [el("p", { class: "hint" }, "Brak dopasowań. Użyj słów występujących w artykułach.")])); }); };
 
