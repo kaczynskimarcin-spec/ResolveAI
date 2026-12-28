@@ -12,13 +12,12 @@ Polecenia w PowerShell, w katalogu repozytorium. Nie zmieniaj `DATABASE_URL` na 
 
 ```powershell
 docker compose up -d --wait
-.\.venv\Scripts\python.exe -m scripts.seed_demo
-.\.venv\Scripts\python.exe -m scripts.prepare_itsm_demo
-.\.venv\Scripts\python.exe -m scripts.setup_n8n --scope demo
+# Opcjonalnie, aby pokazać tę samą kolejkę także w n8n:
+# .\.venv\Scripts\python.exe -m scripts.setup_n8n --scope demo
 .\.venv\Scripts\python.exe -m scripts.run_demo
 ```
 
-Ostatnie polecenie pozostaje uruchomione. Zatrzymanie: Ctrl+C. Przed ponownym
+`run_demo` pozostaje uruchomione i samo przygotowuje dane oraz automatyzację. Zatrzymanie: Ctrl+C. Przed ponownym
 uruchomieniem zatrzymaj poprzedni proces demo; nie uruchamiaj dwóch na tym samym porcie.
 Importer zachowuje istniejące rekordy i edycje, a migracje wykonuje tylko w osobnej
 bazie demo. Nie wykonuj `docker compose down -v` — usunęłoby wolumeny.
@@ -39,21 +38,21 @@ nie wykonano go w tym etapie, aby zachować rzeczywiste dane bez zmian.
 
 1. **Kontekst biznesowy.** W konsoli pokaż oznaczenie fikcyjnych danych, kolejkę,
    główny zespół i wsparcie. Wyjaśnij różnicę między routingiem a rozwiązaniem sprawy.
-2. **Samoobsługa.** W portalu wpisz „VPN timeout” i „VPN nie łączy, zwykły Internet
-   działa”. Kliknij „Wyślij i znajdź pomoc”. Pokaż zatwierdzone materiały oraz oznaczenie mocka.
+2. **Samoobsługa.** W portalu wpisz „VPN nie łączy się z domu. Internet działa”.
+   Kliknij „Wyślij”. Pokaż zatwierdzone materiały oraz oznaczenie mocka.
    Wybierz „Działa — problem rozwiązany”. Nie jest potrzebny konsultant.
 3. **Bezpieczna eskalacja.** Zgłoś „Podejrzane MFA i problem VPN”. Portal skieruje
-   sprawę do konsultanta zamiast proponować zmiany dostępu. Dla zwykłego problemu
+   sprawę od razu do Security Operations z wysokim priorytetem, zamiast proponować zmiany dostępu. Dla zwykłego problemu
    pokaż też możliwość „Nie pomogło — przekaż konsultantowi”.
 4. **Automatyzacja L1.** W konsoli utwórz „VPN i monitor”, opis „VPN timeout,
-   monitor stacji dokującej nie działa”. Nie klikaj analizy. Po zwykle 10–20 sekundach
-   pokaż wynik n8n: wiele kategorii, główny zespół sieci i wsparcie Workplace.
+   monitor stacji dokującej nie działa”. Nie klikaj analizy. Po kilku sekundach
+   pokaż wynik: wiele kategorii, główny zespół sieci i wsparcie Workplace.
 5. **Kontrola konsultanta.** Otwórz szczegóły. W „Rekomendacjach” pokaż źródła
-   i koszty, w „Historii” decyzje. W „Obsłudze” skoryguj przydział z notatką, zaznacz pierwszą odpowiedź,
-   dodaj czas pracy. Korekta nie zostanie nadpisana starym wynikiem AI.
-6. **SLA.** W **Zgłoszenia → Terminy SLA** rozwiń czasy reakcji/rozwiązania
+   i koszty, w „Historii” decyzje. W „Rozmowie” popraw gotowy szkic
+   i wybierz „Wyślij i zakończ”. W „Obsłudze” możesz skorygować przydział i czas pracy. Korekta nie zostanie nadpisana starym wynikiem AI.
+6. **SLA.** W **Raporty → Terminy SLA** rozwiń czasy reakcji/rozwiązania
    i pokaż fikcyjne zgłoszenie `[DEMO SLA]`.
-   Jego daty celowo leżą sześć godzin wstecz. n8n zapisuje naruszenia i eskalację
+   Jego daty celowo leżą sześć godzin wstecz. Automat zapisuje naruszenia i eskalację
    jednokrotnie. Zmiana polityki nie przesuwa jego terminów.
 7. **Ewaluacja RAG.** W narzędziach technicznych porównaj raport tekstowy i hybrydowy
    na 50 przypadkach. Pokaż błędy priorytetów i pominięte eskalacje. Nie obiecuj,

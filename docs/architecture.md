@@ -41,8 +41,14 @@ nie blokuje kontrolek; odpowiedź rozpoczęta przed nowszą operacją jest pomij
 Portal zachowuje roboczą notatkę eskalacji przy odświeżeniu sprawy w tej samej stronie.
 
 Rozmowa z pracownikiem ma tabelę `ticket_messages` (migracja `b7c2d9e41f60`) i moduł
-`app/services/conversation.py`. Odpowiedź konsultanta rejestruje pierwszą reakcję SLA, ale nie zmienia
-wersji zgłoszenia, więc nie unieważnia oczekującej rekomendacji. Audyt zapisuje sam fakt, bez treści.
+`app/services/conversation.py`. Odpowiedź konsultanta rejestruje pierwszą reakcję SLA i podejmuje zgłoszenie,
+a z `resolve` także je zamyka, o ile nie przyszła nieprzeczytana wiadomość. Zmiana statusu, SLA lub eskalacji
+przenosi oczekującą rekomendację na nową wersję; ręczna zmiana kategorii, zespołu lub priorytetu ją unieważnia. Audyt zapisuje sam fakt, bez treści.
+Automatyczny triage (`auto_triage`) wymaga włączonego `auto_route`, progu pewności, cytowanych i aktualnych
+źródeł oraz aktywnych zespołów. Obejmuje też bezpieczeństwo i dostępy, które pozostają eskalowane do człowieka.
+Termin SLA dopasowuje się do priorytetu tylko przed pierwszą odpowiedzią i przekroczeniem, licząc od zgłoszenia.
+`RESOLVEAI_WORKER=true` uruchamia w procesie aplikacji tę samą kolejkę z dzierżawą co n8n; `scripts.run_demo`
+włącza go domyślnie, w pozostałych trybach jest wyłączony.
 Warunki użycia modelu, budżety, walidacja źródeł i automatyzacje n8n pozostają po stronie
 istniejącego backendu. Zmiana widoku nie wykonuje generowania ani płatnego wyszukiwania.
 

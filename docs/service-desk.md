@@ -51,7 +51,7 @@ priorytet i zespoły wyłącznie dla ukończonej analizy, gdy:
 
 Pozostałe wyniki kolejki (w tym błędy API i przekroczenie budżetu) eskalują zgłoszenie
 do konsultanta. Nie stosują niepewnej klasyfikacji, priorytetu ani zespołów z rekomendacji.
-Jeśli nie ma przydziału, n8n kieruje eskalację do aktywnego Service Desk L1, o ile istnieje.
+Wynik z wystarczającą pewnością i źródłami ustala zespół także przy eskalacji. Jeśli nadal nie ma przydziału, n8n kieruje eskalację do aktywnego Service Desk L1, o ile istnieje.
 Wyłączenie `auto_route` nadal pozwala na automatyczną analizę, ale wymusza konsultanta.
 Ręczne zatwierdzenie może zastosować
 triage, ale nie usuwa automatycznie eskalacji — zamyka ją konsultant.
@@ -196,7 +196,7 @@ Interaktywne schematy są pod `/docs`.
 | `/tickets` | GET: paginacja; `q` (tytuł, opis, `#numer`), `status` (także `open`), `priority`, `team_id`, `unassigned`, `escalated`, `overdue`, `awaiting`, `sort` (`newest`, `oldest`, `urgent`) |
 | `/tickets/{id}` | GET: zgłoszenie, ostatnie 30 analiz, 10 zadań n8n i 50 zdarzeń |
 | `/tickets/{id}/work` | PATCH: ręczna obsługa z `expected_revision` |
-| `/tickets/{id}/messages` | POST: `{request_id, body}`; odpowiedź do pracownika, tylko zgłoszenia z portalu |
+| `/tickets/{id}/messages` | POST: `{request_id, body, resolve, seen_messages}`; odpowiedź do pracownika, `resolve` kończy sprawę; tylko zgłoszenia z portalu |
 | `/tickets/{id}/analyses` | POST: `{request_id, expected_revision, mock}`; domyślnie mock |
 | `/analyses` | GET: rejestr analiz i kosztów z paginacją |
 | `/analyses/{id}/review` | POST: `{decision: accept/reject, expected_revision, note}` |

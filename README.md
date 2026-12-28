@@ -4,12 +4,28 @@ Lokalny AI Service Desk do portfolio: obsługa zgłoszeń IT, RAG na bazie firmo
 kontrolowany triage AI, historia decyzji i biznesowe KPI. FastAPI + PostgreSQL,
 interfejs HTML/CSS/JavaScript bez frameworków.
 
+## Co dzieje się samo
+
+| Krok | Kto to robi |
+| --- | --- |
+| Pracownik opisuje problem w jednym polu | pracownik |
+| Kategoria, priorytet, zespół i termin SLA | automat, przy wystarczającej pewności i źródłach |
+| Instrukcja z bazy wiedzy albo przekazanie zespołowi | automat |
+| Potwierdzenie „Działa” zamyka sprawę | pracownik |
+| Szkic odpowiedzi czeka w polu, status zmienia się po wysłaniu | automat |
+| „Wyślij” albo „Wyślij i zakończ” | konsultant |
+| Pilnowanie terminów, eskalacja po terminie, odświeżanie portalu | automat |
+| Szkic instrukcji z rozwiązanego zgłoszenia | automat, publikuje człowiek |
+
+Sprawy bezpieczeństwa i dostępów automat kieruje od razu do właściwego zespołu i oznacza jako eskalację,
+ale nigdy ich nie rozwiązuje. AI nie wysyła odpowiedzi i nie zamyka zgłoszeń.
+
 ## Nawigacja i obsługa
 
 Konsola ma pięć głównych obszarów: **Start**, **Zgłoszenia**, **Baza wiedzy**,
 **Raporty** i **Ustawienia**. Start pokazuje cztery klikalne liczby i pięć najpilniejszych spraw.
-W Zgłoszeniach znajdują się lista, rekomendacje AI i terminy SLA. Szczegóły sprawy dzielą się na obsługę, rekomendacje i historię.
-Lista domyślnie pokazuje otwarte sprawy od najpilniejszych: po terminie, eskalacje, priorytet.
+Rekomendacje AI i terminy SLA są w Raportach.
+Lista domyślnie pokazuje otwarte sprawy od najpilniejszych: po terminie, termin w ciągu 30 minut, czekające na odpowiedź, eskalacje, priorytet.
 Wyszukiwanie obejmuje tytuł, opis i `#numer`, a filtry działają od razu. Skróty: `/` szukaj, `N` nowe zgłoszenie.
 
 **Ustawienia → Pokaż narzędzia techniczne** udostępnia ewaluację, Playground,
@@ -21,9 +37,9 @@ zmiana zakładki ani ustawień nie uruchamia modelu.
 Formularze chronią niezapisane zmiany przy zamykaniu i nawigacji. Zapis pokazuje stan
 ładowania, błędy połączenia i konflikty wersji zachowują edycję, a odświeżanie kolejki
 w tle nie blokuje przycisków. Portal pozwala potwierdzić rozwiązanie albo przekazać
-sprawę konsultantowi z opisem tego, co nadal nie działa. W zakładce **Rozmowa** konsultant
-odpisuje pracownikowi (także szkicem AI), a pracownik odpowiada w portalu; wiadomość do zamkniętej
-sprawy otwiera ją ponownie. Wiadomości nie trafiają do AI. Wymagana migracja: `alembic upgrade head`. Sam routing nie jest rozwiązaniem.
+sprawę konsultantowi z opisem tego, co nadal nie działa. Sam routing nie jest rozwiązaniem.
+W zakładce **Rozmowa** konsultant odpisuje pracownikowi, a pracownik odpowiada w portalu; wiadomość do
+zamkniętej sprawy otwiera ją ponownie. Wiadomości nie trafiają do AI. Wymagana migracja: `alembic upgrade head`.
 
 ## IT Service Management: portal, SLA, ewaluacja i analityka
 
@@ -35,11 +51,11 @@ Bezpłatne demo (osobna baza, zwykłe dane pozostają nietknięte):
 
 ```powershell
 docker compose up -d --wait
-.\.venv\Scripts\python.exe -m scripts.seed_demo
-.\.venv\Scripts\python.exe -m scripts.prepare_itsm_demo
-.\.venv\Scripts\python.exe -m scripts.setup_n8n --scope demo
 .\.venv\Scripts\python.exe -m scripts.run_demo
 ```
+
+Jedno polecenie tworzy bazę, dane, instrukcje dla pracowników i uruchamia automatyzację w tle.
+n8n jest opcjonalne: korzysta z tej samej kolejki (`scripts.setup_n8n --scope demo`).
 
 Pracownik: **http://127.0.0.1:8001/portal** · Konsultant: **http://127.0.0.1:8001/desk**.
 Demo blokuje płatną obsługę zgłoszeń; osobna ręczna ewaluacja ma domyślnie wyłączony opt-in. Przygotowanie jest idempotentne; pierwotne 6/20/50 fixture
