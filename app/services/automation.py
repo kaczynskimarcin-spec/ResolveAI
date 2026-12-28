@@ -9,7 +9,7 @@ from sqlalchemy import or_, select
 from app.desk_models import Analysis, AutomationJob, DeskSettings, Team
 from app.desk_schemas import AIRecommendation, AnalysisRequest, SettingsInput
 from app.models import TicketRecord
-from app.services.desk_analysis import apply_recommendation, run_analysis
+from app.services.desk_analysis import auto_triage, run_analysis
 from app.services.desk_support import audit, digest, now, settings_record, sources_current, touch, work_record
 
 FINAL = {"done", "escalated", "cancelled"}
@@ -154,12 +154,13 @@ def finish(session, job_id, lease_token, requested):
             raise HTTPException(409, "Routing no longer allowed; escalate or refresh job state")
         row = session.get(Analysis, job.analysis_id)
         if requested == "route":
-            apply_recommendation(session, ticket, AIRecommendation.model_validate(row.result))
+            if not auto_triage(session, ticket, row): raise HTTPException(409, "Recommendation is no longer current")
             row.review = "auto_applied"
             job.status = "done"
             audit(session, "automation.routed", ticket.id, actor="n8n", job_id=job.id, analysis_id=row.id, mock=job.mock,
                   primary_team_id=row.result.get("primary_team_id", row.result.get("team_id")), supporting_team_ids=row.result.get("supporting_team_ids", []))
         else:
+            if not job.error and auto_triage(session, ticket, row): row.review = "auto_applied"
             work = work_record(session, ticket.id)
             work.escalated = True; work.escalation_reason = ("n8n: " + reason)[:2000]
             if work.team_id is None:

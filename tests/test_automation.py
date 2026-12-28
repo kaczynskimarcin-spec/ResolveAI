@@ -92,15 +92,27 @@ class AutomationTests(unittest.TestCase):
         self.assertEqual((kpi["analyzed_tickets"], kpi["ai_cost_usd"]), (0, 0))
         self.generate.assert_not_called()
 
-    def test_secondary_security_category_forces_human_and_manual_review_still_works(self):
-        self.settings(automation_enabled=True, auto_route=True)
+    def test_security_reaches_responsible_team_at_once_but_stays_with_a_human(self):
+        self.settings(automation_enabled=True, auto_route=True, sla_enabled=True)
         _, ticket = self.create("VPN MFA podejrzane logowanie")
+        before = self.detail(ticket)["sla"]
         job = self.claim()[0]
         self.assertEqual(self.analyze(job)[1]["disposition"], "escalate")
         self.assertEqual(self.finish(job, "route")[0], 409)
         self.assertEqual(self.finish(job, "escalate")[0], 200)
         detail = self.detail(ticket)
         self.assertTrue(detail["ticket"]["escalated"])
+        self.assertEqual((detail["ticket"]["primary_team_id"], detail["ticket"]["priority"], detail["ticket"]["status"]), (self.soc["id"], "high", "new"))
+        self.assertEqual(detail["analyses"][0]["review"], "auto_applied")
+        self.assertLess(detail["sla"]["response_due"], before["response_due"])
+        self.assertEqual(detail["sla"]["policy"]["priority"], "high")
+
+    def test_without_auto_routing_a_human_still_accepts_the_recommendation(self):
+        self.settings(automation_enabled=True, auto_route=False)
+        _, ticket = self.create("VPN MFA podejrzane logowanie")
+        job = self.claim()[0]; self.analyze(job)
+        self.assertEqual(self.finish(job, "escalate")[0], 200)
+        detail = self.detail(ticket)
         self.assertEqual(detail["ticket"]["primary_team_id"], self.l1["id"])
         row = detail["analyses"][0]
         self.assertIn("security", row["result"]["categories"])

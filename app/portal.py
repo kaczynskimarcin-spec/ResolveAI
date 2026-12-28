@@ -15,10 +15,10 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.database import get_session
-from app.desk_models import Analysis, KnowledgeDocument, PortalCase, SlaClock, TicketWork
+from app.desk_models import Analysis, KnowledgeDocument, PortalCase, SlaClock, Team, TicketWork
 from app.desk_schemas import AIRecommendation, AnalysisRequest, SettingsInput, StrictModel
 from app.models import TicketRecord
-from app.services.desk_analysis import run_analysis, ticket_for_update
+from app.services.desk_analysis import auto_triage, run_analysis, ticket_for_update
 from app.services.desk_support import audit, digest, now, settings_record, sources_current, touch, work_record, self_service_candidate
 from app.services import conversation, sla
 
@@ -94,12 +94,14 @@ def case_view(session, case):
     ticket = session.get(TicketRecord, case.ticket_id) if case.ticket_id else None
     if ticket is None: return dict(id=case.id, state="unavailable", mock=case.mock)
     row = session.get(Analysis, case.analysis_id)
+    work = session.get(TicketWork, ticket.id)
+    team = session.get(Team, work.team_id) if work and work.team_id else None
     safe = safe_result(session, case, ticket) if case.state in {"open", "recommended", "confirmed"} else None
     state = case.state
     if state in {"open", "recommended"}:
         state = "recommended" if safe else "processing" if row is None or row.status == "running" else "handoff_required"
     return dict(id=case.id, ticket_id=ticket.id, title=ticket.title, description=ticket.description, revision=ticket.revision,
-        state=state, ticket_status=ticket.status, mock=case.mock,
+        state=state, ticket_status=ticket.status, mock=case.mock, team=team.name.removeprefix("[DEMO] ") if team else None,
         answer=safe.result["proposed_response"] if safe else None,
         sources=[{key: source[key] for key in ("title", "excerpt", "version")} for source in safe.sources] if safe else [],
         messages=[dict(author=item.author, body=item.body, created_at=item.created_at) for item in conversation.messages(session, ticket.id)],
@@ -153,6 +155,7 @@ def submit(payload: Submission, request: Request, session: DB):
     ticket = ticket_for_update(session, case.ticket_id)
     case = session.get(PortalCase, case.id, populate_existing=True, with_for_update=True)
     if case.state == "open" and ticket.status != "resolved":
+        auto_triage(session, ticket, session.get(Analysis, case.analysis_id, populate_existing=True))
         if safe_result(session, case, ticket):
             case.state = "recommended"
             sla.record_response(session, ticket, actor="portal-recommendation")
@@ -166,7 +169,9 @@ def handoff(session, case, ticket, reason):
     sla.escalate(session, ticket, reason, actor="portal-policy")
     case.state = "escalated"
     row = session.get(Analysis, case.analysis_id)
-    if row and row.status == "completed" and row.review == "pending": row.ticket_revision = ticket.revision
+    if row and row.status == "completed" and row.review == "pending":
+        row.ticket_revision = ticket.revision
+        if row.metrics.get("triaged"): row.review = "auto_applied"  # Nothing left to accept.
     audit(session, "portal.escalated", ticket.id, actor="employee", reason=reason[:2000], mock=case.mock)
 
 
@@ -224,6 +229,7 @@ def recover(session):
         case = session.get(PortalCase, case_id)
         ticket = session.get(TicketRecord, case.ticket_id, with_for_update=True) if case.ticket_id else None
         if ticket and ticket.status != "resolved":
+            auto_triage(session, ticket, session.get(Analysis, case.analysis_id, populate_existing=True))
             if safe_result(session, case, ticket):
                 case.state = "recommended"
                 sla.record_response(session, ticket, actor="portal-recovery")

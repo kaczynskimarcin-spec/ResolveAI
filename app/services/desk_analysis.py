@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from app.desk_models import Analysis, DeskSettings, Team
 from app.desk_schemas import AIRecommendation, SettingsInput
 from app.models import TicketRecord
+from app.services import sla
 from app.services.desk_support import audit, digest, redact, retrieve, settings_record, sources_current, touch, work_record
 from app.services.openai_pricing import estimate_cost_usd
 from app.services.openai_service import ENV_FILE, OpenAIServiceError, generate_response
@@ -199,6 +200,32 @@ def run_analysis(session, ticket_id, request, *, defer_routing=False, portal=Fal
     audit(session, "analysis.completed", row.ticket_id, analysis_id=row.id, mock=row.mock)
     session.commit()
     return row
+
+
+def auto_triage(session, ticket, row):
+    """Use a confident, source-backed result at once: category, priority, team and matching deadlines.
+
+    Security and access cases reach the responsible people this way too. Nothing here
+    resolves a ticket, replies to anyone or clears an escalation.
+    """
+    configuration = settings_record(session)
+    settings = SettingsInput.model_validate(configuration.values)
+    if (not settings.auto_route or row is None or row.status != "completed" or row.review != "pending" or not row.result
+            or row.config_revision != configuration.revision or row.ticket_revision != ticket.revision or row.ticket_hash != digest(ticket)):
+        return False
+    recommendation = AIRecommendation.model_validate(row.result)
+    if (recommendation.confidence < settings.confidence_threshold or not recommendation.citations or recommendation.primary_team_id is None
+            or not all((team := session.get(Team, team_id, populate_existing=True)) is not None and team.active
+                       for team_id in [recommendation.primary_team_id] + recommendation.supporting_team_ids)
+            or not sources_current(session, row.sources)):
+        return False
+    apply_recommendation(session, ticket, recommendation)
+    sla.retarget(session, ticket)
+    row.ticket_revision, row.ticket_hash = ticket.revision, digest(ticket)
+    row.metrics = {**row.metrics, "triaged": True}
+    audit(session, "ticket.auto_triaged", ticket.id, actor="ai-policy", analysis_id=row.id, mock=row.mock, categories=recommendation.categories,
+          priority=recommendation.priority, primary_team_id=recommendation.primary_team_id)
+    return True
 
 
 def safe_cost(result):

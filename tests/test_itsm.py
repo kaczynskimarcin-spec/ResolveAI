@@ -122,6 +122,22 @@ class PortalSlaTests(unittest.TestCase):
         self.assertIsNone(self.request("GET", f"/desk/api/tickets/{self.ticket['id']}")[1]["messages"])
         self.assertEqual(self.request("POST", f"/desk/api/tickets/{self.ticket['id']}/messages", dict(request_id=str(uuid4()), body="Test"))[0], 409)
 
+    def test_portal_case_is_triaged_automatically_and_keeps_its_safety_rules(self):
+        network = self.request("GET", "/desk/api/teams")[1]
+        soc = self.request("POST", "/desk/api/teams", {"name": "Security Operations"})[1]
+        self.settings(sla_enabled=True, auto_route=True)
+        solved = self.portal()[1]
+        self.assertEqual(solved["state"], "recommended")
+        self.assertEqual(self.request("GET", f"/desk/api/tickets/{solved['ticket_id']}")[1]["ticket"]["category"], "network")
+        self.assertEqual(self.decision(solved, "confirm")[1]["state"], "confirmed")
+        risky = self.portal("Podejrzane MFA VPN")[1]
+        self.assertEqual((risky["state"], risky["team"], risky["answer"]), ("escalated", soc["name"], None))
+        detail = self.request("GET", f"/desk/api/tickets/{risky['ticket_id']}")[1]
+        self.assertEqual((detail["ticket"]["priority"], detail["ticket"]["escalated"], detail["sla"]["policy"]["priority"]), ("high", True, "high"))
+        self.assertEqual(detail["analyses"][0]["review"], "auto_applied")
+        failed = self.portal()[1]
+        self.assertEqual(self.decision(failed, "escalate")[1]["team"], network[0]["name"])
+
     def test_confirmed_case_reopened_by_message_leaves_self_service_kpi(self):
         case = self.portal()[1]
         self.assertEqual(self.decision(case, "confirm")[1]["state"], "confirmed")

@@ -28,6 +28,19 @@ def start(session, ticket):
     audit(session, "sla.started", ticket.id, policy=policy)
 
 
+def retarget(session, ticket):
+    """Initial triage may change the priority. The deadline then follows it, still counted from submission."""
+    clock = session.get(SlaClock, ticket.id, with_for_update=True)
+    if clock is None or clock.first_response_at or clock.response_breached_at or clock.resolution_breached_at or clock.policy_snapshot["priority"] == ticket.priority:
+        return
+    policy = next(item for item in policies(session) if item["priority"] == ticket.priority)
+    anchor = clock.response_due - timedelta(minutes=clock.policy_snapshot["response_minutes"])
+    clock.policy_snapshot = policy
+    clock.response_due = anchor + timedelta(minutes=policy["response_minutes"])
+    clock.resolution_due = anchor + timedelta(minutes=policy["resolution_minutes"])
+    audit(session, "sla.retargeted", ticket.id, actor="sla-policy", policy=policy)
+
+
 def record_response(session, ticket, *, actor="local-consultant"):
     clock = session.get(SlaClock, ticket.id, with_for_update=True)
     if clock and clock.first_response_at is None:
