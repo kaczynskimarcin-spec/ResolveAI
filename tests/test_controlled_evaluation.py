@@ -52,8 +52,8 @@ class ControlledEvaluationTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        profile=patch.dict(os.environ,{'RESOLVEAI_ENV':'test','AUTH_COOKIE_SECURE':'false'})
-        profile.start();cls.addClassCleanup(profile.stop)
+        # Not .start(): patch.stopall in per-test cleanup would also undo it after the first test.
+        cls.enterClassContext(patch.dict(os.environ,{'RESOLVEAI_ENV':'test','AUTH_COOKIE_SECURE':'false'}))
         fixture.DemoIntegrationTests.setUpClass.__func__(cls)
         cls.sessions=sessionmaker(bind=cls.engine,expire_on_commit=False)
         from app.main import app
