@@ -52,6 +52,8 @@ class ControlledEvaluationTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        profile=patch.dict(os.environ,{'RESOLVEAI_ENV':'test','AUTH_COOKIE_SECURE':'false'})
+        profile.start();cls.addClassCleanup(profile.stop)
         fixture.DemoIntegrationTests.setUpClass.__func__(cls)
         cls.sessions=sessionmaker(bind=cls.engine,expire_on_commit=False)
         from app.main import app

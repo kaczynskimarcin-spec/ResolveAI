@@ -27,9 +27,17 @@ export async function browserScenario(fixture,run){
   socket=new WebSocket(pages.find(page=>page.type==='page').webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{socket.onopen=resolve;socket.onerror=reject;});
   let sequence=0;const pending=new Map(),exceptions=[],requests=[];
-  cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++sequence;pending.set(id,{resolve,reject});socket.send(JSON.stringify({id,method,params}));});
-  socket.onmessage=event=>{const message=JSON.parse(event.data);if(message.id){const callback=pending.get(message.id);pending.delete(message.id);message.error?callback.reject(Error(message.error.message)):callback.resolve(message.result);}if(message.method==='Runtime.exceptionThrown')exceptions.push(message.params.exceptionDetails.text);if(message.method==='Network.requestWillBeSent')requests.push({method:message.params.request.method,url:message.params.request.url});};
+  cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++sequence;const timer=setTimeout(()=>{pending.delete(id);reject(Error('Browser command timed out: '+method));},60000);timer.unref();pending.set(id,{resolve,reject,timer});socket.send(JSON.stringify({id,method,params}));});
+  socket.onclose=()=>{for(const callback of pending.values()){clearTimeout(callback.timer);callback.reject(Error('Browser connection closed'));}pending.clear();};
+  socket.onmessage=event=>{const message=JSON.parse(event.data);if(message.id){const callback=pending.get(message.id);if(!callback)return;pending.delete(message.id);clearTimeout(callback.timer);message.error?callback.reject(Error(message.error.message)):callback.resolve(message.result);}if(message.method==='Runtime.exceptionThrown')exceptions.push(message.params.exceptionDetails.text);if(message.method==='Network.requestWillBeSent')requests.push({method:message.params.request.method,url:message.params.request.url});};
   const evaluate=async expression=>{const response=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(response.exceptionDetails)throw Error(response.exceptionDetails.text);return response.result.value;};
+  socket.addEventListener('message',event=>{
+    const message=JSON.parse(event.data);
+    if(message.method==='Page.javascriptDialogOpening'){
+      exceptions.push('Unexpected browser dialog: '+message.params.type);
+      cdp('Page.handleJavaScriptDialog',{accept:false}).catch(()=>{});
+    }
+  });
   const ready=()=>until(()=>evaluate("document.querySelector('[aria-busy=true]')===null"),'operation');
   const navigate=async route=>{await cdp('Page.navigate',{url:origin+route});await until(()=>evaluate(`location.pathname===${JSON.stringify(route)} && document.readyState==='complete'`),'navigation');};
   const screenshot=async name=>{const shot=await cdp('Page.captureScreenshot',{format:'png'});await writeFile(path.join(os.tmpdir(),name),Buffer.from(shot.data,'base64'));};

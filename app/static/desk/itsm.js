@@ -25,7 +25,11 @@ async function loadSla(){
   for(const policy of data.policies)body.append(el('tr',{},el('td',{},labels[policy.priority]),...['response','resolution'].map(kind=>el('td',{},el('input',{name:policy.priority+'_'+kind,type:'number',min:1,max:43200,required:true,value:policy[kind+'_minutes'],'aria-label':labels[policy.priority]+' '+kind})))));
   form.append(el('div',{class:'table-scroll'},el('table',{},el('thead',{},el('tr',{},['Priorytet','Reakcja (min)','Rozwiązanie (min)'].map(text=>el('th',{},text)))),body)),el('button',{class:'primary'},'Zapisz politykę'));
   form.onsubmit=event=>{event.preventDefault();operate(async()=>{await api('/desk/api/sla','PUT',{revision:data.revision,enabled:form.elements.enabled.checked,policies:data.policies.map(policy=>({priority:policy.priority,response_minutes:Number(form.elements[policy.priority+'_response'].value),resolution_minutes:Number(form.elements[policy.priority+'_resolution'].value)}))});await loadSla();notice('Polityka zapisana. Istniejące terminy zachowano.');});};
-  trackForm(form); panel.append(el('div',{class:'section-toolbar'},el('h2',{},'Monitor terminów'),action('Sprawdź terminy',async()=>{if(!discardChanges(panel))return;const result=await api('/desk/api/sla/sweep','POST');await loadSla();notice(`Sprawdzono: ${result.processed} zegarów. n8n sprawdza je również automatycznie.`);})),el('div',{id:'sla-table'}));
+  panel.append(el('div',{class:'section-toolbar'},el('h2',{},'Monitor terminów'),action('Sprawdź terminy',async()=>{if(!discardChanges(panel))return;const result=await api('/desk/api/sla/sweep','POST');await loadSla();notice(`Sprawdzono: ${result.processed} zegarów. n8n sprawdza je również automatycznie.`);})),el('div',{id:'sla-table'}));
+  if(window.resolveai?.environment==='pilot'&&window.resolveai.role!=='admin'){
+    form.querySelectorAll('input').forEach(input=>{input.disabled=true;});form.querySelector('button').hidden=true;
+  }
+  trackForm(form);
   table('sla-table',['Zgłoszenie','Priorytet SLA','Reakcja do','Reakcja','Rozwiązanie do','Rozwiązanie'],data.items.map(item=>[
     action('#'+item.ticket_id+' · '+item.title,()=>openTicket(item.ticket_id),'text-button'),labels[item.policy.priority],date(item.response_due),
     badge(item.response_breached?'Po terminie':item.first_response_at?'Odpowiedziano':'Oczekuje',item.response_breached?'bad':'neutral'),date(item.resolution_due),
@@ -41,7 +45,8 @@ async function loadBusiness(){
   const panel=$('view-analytics');panel.querySelectorAll(':scope > :not(.page-heading)').forEach(item=>item.remove());
   panel.append(el('p',{class:'scope-label'},data.synthetic?'DANE SYMULOWANE · ta baza jest wyłącznie demonstracyjna':'DANE OPERACYJNE · mock pozostaje w osobnej kohorcie'),el('p',{class:'hint'},'Samoobsługa wymaga potwierdzenia pracownika. Sama analiza i routing nie są rozwiązaniem. Oszczędności są scenariuszem, nie dowodem redukcji kosztów.'),el('div',{id:'self-service-table'}));
   const metricRows=[['Sprawy portalu','submitted'],['Potwierdzone przez pracownika','employee_confirmed'],['Potwierdzone bez konsultanta','confirmed_without_consultant'],['Przekazane do konsultanta','escalated'],['Potwierdzenia / wszystkie sprawy (%)','confirmation_percent'],['Bez konsultanta / wszystkie sprawy (%)','unassisted_percent'],['Szacowane uniknięte minuty L1','estimated_avoided_l1_minutes'],['Scenariusz oszczędności brutto (USD)','scenario_gross_savings_usd'],['Koszt / rezerwacje portalu (USD)','ai_committed_usd'],['Scenariusz oszczędności netto (USD)','scenario_net_savings_usd']];
-  table('self-service-table',['Wskaźnik samoobsługi','Tryb OpenAI','Tryb mock'],metricRows.map(([name,key])=>[name,format(data.self_service.live[key],4),format(data.self_service.mock[key],4)]),'Brak danych.');
+  const operational=data.data_scope==='operational';
+  table('self-service-table',operational?['Wskaźnik samoobsługi','Dane operacyjne']:['Wskaźnik samoobsługi','Tryb OpenAI','Tryb mock'],metricRows.map(([name,key])=>operational?[name,format(data.self_service.live[key],4)]:[name,format(data.self_service.live[key],4),format(data.self_service.mock[key],4)]),'Brak danych.');
   panel.append(el('h2',{},'SLA i obsługa'),el('div',{id:'business-sla-table'}));
   table('business-sla-table',['Wskaźnik','Wartość','Podstawa'],[
     ['Szacowane oszczędności netto',usd(existing.estimated_net_savings_usd),'Scenariusz: czas bazowy minus ewidencja, po kosztach AI'],
@@ -104,4 +109,64 @@ function renderEvaluation(run){
   const target=$('evaluation-detail');const m=run.report.metrics;
   target.replaceChildren(el('h2',{},'Wynik szczegółowy'),el('p',{class:'hint'},`Pokrycie: ${m.predicted_cases}/${m.total_cases} · F1 kategorii: ${format(m.category_micro_f1,3)} · wykrycie wymaganego konsultanta: ${format(m.human_review_recall,3)} · zgodność cytowań ze źródłami: ${format(m.citation_supported_precision,3)}`),el('p',{class:'hint'},'Zgodne cytowanie nie dowodzi prawdziwości odpowiedzi. Wynik wymaga przeglądu eksperta i niezależnego zestawu firmowego.'),action('Pobierz raport JSON',()=>{const blob=new Blob([JSON.stringify(run.report,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const link=el('a',{href:url,download:'resolveai-evaluation.json'});link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}),el('div',{id:'evaluation-cases'}));
   table('evaluation-cases',['Przypadek','Kategoria','Priorytet','Zespół','Źródła znalezione / wzorcowe','Pominięta eskalacja'],m.cases.map(item=>[item.ticket_key,item.category_correct?'OK':'Błąd',item.priority_correct?'OK':'Błąd',item.routing_correct?'OK':'Błąd',item.retrieved_knowledge_keys.join(', ')+' / '+item.expected_knowledge_keys.join(', '),item.missed_human_review?badge('Tak','bad'):'Nie']),'Brak przypadków.');
+}
+
+async function renderOperationalOverview(data,epoch){
+  const metrics=await api('/desk/api/analytics');
+  const article=$('budget-label').closest('article');
+  // Keep the existing IDs for the next refresh; hide technical budget controls here.
+  for(const item of Array.from(article.children))item.hidden=true;
+  article.querySelector('.operational-work')?.remove();
+  article.append(el('div',{class:'operational-work'},el('h2',{},'Do obsługi'),
+    el('div',{class:'state-row'},'Eskalacje',badge(String(data.escalated),data.escalated?'warn':'neutral')),
+    el('div',{class:'state-row'},'Przekroczony termin reakcji',badge(String(metrics.sla.overdue_response),metrics.sla.overdue_response?'bad':'neutral')),
+    el('div',{class:'state-row'},'Przekroczony termin rozwiązania',badge(String(metrics.sla.overdue_resolution),metrics.sla.overdue_resolution?'bad':'neutral')),
+    el('div',{class:'state-row'},'Oczekujące automatyzacje',badge(String(data.automation_pending))),
+    el('p',{class:'hint'},!data.paid_approved?'Analiza AI jest wstrzymana. Obsługuj zgłoszenia ręcznie.':data.live_enabled?'Rekomendacje AI są dostępne w ramach zatwierdzonego budżetu.':'Rekomendacje AI są wyłączone w ustawieniach.'),
+    el('div',{class:'actions'},action('Otwórz kolejkę',()=>showView('tickets')),action('Sprawdź SLA',()=>showView('sla')))));
+}
+
+async function loadIdentityAdministration(){
+  const users=await api('/auth/users');
+  let panel=$('identity-administration');
+  if(!panel){panel=el('article',{id:'identity-administration',class:'card'});$('view-settings').append(panel);}
+  panel.replaceChildren(el('h2',{},'Użytkownicy i dostęp'),el('p',{class:'hint'},'Zmiana roli, wyłączenie konta lub reset hasła unieważnia sesje użytkownika. Konto firmowe wiążemy z issuer i sub dostawcy OIDC, nie z samym adresem e-mail.'));
+  const roleOptions=[['employee','Pracownik'],['consultant','Konsultant IT'],['admin','Administrator']];
+  for(const user of users){
+    const form=el('form',{class:'user-editor'},el('div',{},el('strong',{},user.name),el('small',{},user.login+' · '+(user.authentication==='sso'?'SSO':'Konto lokalne'))),
+      selectField('role','Rola',roleOptions,user.role),el('label',{class:'check'},el('input',{name:'active',type:'checkbox',checked:user.active}),' Aktywny'),el('button',{class:'secondary'},'Zapisz dostęp'));
+    if(user.authentication==='local')form.append(el('label',{},'Nowe hasło tymczasowe (opcjonalnie)',el('input',{name:'password',type:'password',minLength:14,maxLength:128,autocomplete:'new-password'})));
+    trackForm(form);
+    form.onsubmit=event=>{event.preventDefault();operate(async()=>{
+      if(!discardChanges($('view-settings'),[form]))return;
+      await api('/auth/users/'+user.id,'PATCH',{revision:user.revision,role:form.elements.role.value,active:form.elements.active.checked,password:form.elements.password?.value||null});
+      await loadSettings();notice('Zapisano uprawnienia. Poprzednie sesje użytkownika unieważniono.');
+    });};panel.append(form);
+  }
+  const form=el('form',{class:'form-grid'},el('h3',{},'Dodaj użytkownika'),
+    el('label',{},'Login',el('input',{name:'login',required:true,maxLength:254,autocomplete:'off'})),
+    el('label',{},'Imię i nazwisko',el('input',{name:'name',required:true,maxLength:150})),selectField('role','Rola',roleOptions,'employee'),
+    selectField('method','Logowanie',[['local','Konto lokalne'],['sso','Firmowe SSO']],'local'),
+    el('label',{},'Hasło tymczasowe (konto lokalne)',el('input',{name:'password',type:'password',required:true,minLength:14,maxLength:128,autocomplete:'new-password'})),
+    el('label',{hidden:true},'Identyfikator sub z firmowego OIDC',el('input',{name:'oidc_subject',maxLength:255})),el('button',{class:'primary'},'Dodaj konto'));
+  form.elements.method.onchange=()=>{const local=form.elements.method.value==='local';form.elements.password.required=local;form.elements.password.closest('label').hidden=!local;form.elements.oidc_subject.required=!local;form.elements.oidc_subject.closest('label').hidden=local;};
+  trackForm(form);
+  form.onsubmit=event=>{event.preventDefault();operate(async()=>{
+    if(!discardChanges($('view-settings'),[form]))return;
+    const f=form.elements;await api('/auth/users','POST',{login:f.login.value,name:f.name.value,role:f.role.value,password:f.method.value==='local'?f.password.value:null,oidc_subject:f.method.value==='sso'?f.oidc_subject.value:null});
+    await loadSettings();notice('Konto utworzono. Hasło tymczasowe przekaż bezpiecznym kanałem, poza zgłoszeniami.');
+  });};panel.append(form);
+  const audit=el('details',{},el('summary',{},'Dziennik zdarzeń'));
+  const log=el('div',{id:'security-audit-table'});let offset=0;
+  const load=async()=>{
+    const data=await api('/auth/audit?'+new URLSearchParams({limit:50,offset}));
+    const names={'auth.login':'Logowanie','auth.logout':'Wylogowanie','auth.login_failed':'Nieudana próba logowania','auth.password_changed':'Zmiana hasła','auth.user_created':'Utworzenie konta','auth.user_updated':'Zmiana uprawnień','settings.updated':'Zmiana ustawień','team.created':'Dodanie zespołu','team.updated':'Zmiana zespołu','knowledge.created':'Dodanie artykułu','knowledge.updated':'Zmiana artykułu','knowledge.deleted':'Usunięcie artykułu'};
+    table(log.id,['Data','Zdarzenie','Wykonawca','Zgłoszenie'],data.items.map(row=>[date(row.created_at),names[row.action]||row.action.replaceAll('.',' · ').replaceAll('_',' '),row.actor_name||row.actor,row.ticket_id?action('#'+row.ticket_id,()=>openTicket(row.ticket_id),'text-button'):'—']),'Brak zdarzeń.');
+    prev.hidden=offset===0;next.hidden=offset+50>=data.total;count.textContent=`${Math.min(offset+1,data.total)}–${Math.min(offset+50,data.total)} z ${data.total}`;
+  };
+  const prev=action('← Poprzednie',async()=>{offset=Math.max(0,offset-50);await load();});
+  const next=action('Następne →',async()=>{offset+=50;await load();});
+  const count=el('span');
+  audit.append(action('Odśwież dziennik',load),log,el('div',{class:'pagination'},prev,count,next));
+  audit.ontoggle=()=>{if(audit.open&&!log.childNodes.length)operate(load);};panel.append(audit);
 }

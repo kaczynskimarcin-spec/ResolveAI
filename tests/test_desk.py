@@ -31,6 +31,8 @@ ROOT = Path(__file__).resolve().parents[1]
 class DeskTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        profile=patch.dict(os.environ,{'RESOLVEAI_ENV':'test','AUTH_COOKIE_SECURE':'false'})
+        profile.start();cls.addClassCleanup(profile.stop)
         url = get_database_url()
         cls.admin = psycopg.connect(host=url.host, port=url.port or 5432, dbname="postgres", user="n8n", password=os.environ["POSTGRES_PASSWORD"], autocommit=True)
         cls.addClassCleanup(cls.admin.close)

@@ -30,8 +30,9 @@ def run_docker(*arguments, data=None):
 
 
 def ensure_secret(name):
-    tracked = subprocess.check_output(["git", "ls-files", ".env"], cwd=ROOT)
-    ignored = subprocess.run(["git", "check-ignore", ".env"], cwd=ROOT, capture_output=True)
+    relative=str(ENV.relative_to(ROOT))
+    tracked = subprocess.check_output(["git", "ls-files", relative], cwd=ROOT)
+    ignored = subprocess.run(["git", "check-ignore", relative], cwd=ROOT, capture_output=True)
     if tracked.strip() or ignored.returncode != 0:
         raise RuntimeError(".env must be ignored and untracked before credentials can be configured.")
     existing = dotenv_values(ENV).get(name)
@@ -47,7 +48,7 @@ def ensure_secret(name):
 
 
 def workflow(scope="demo", port=None):
-    port = port or (8001 if scope == "demo" else 8000)
+    port = port or {'demo':8001,'live':8000,'pilot':8002}[scope]
     base = f"http://host.docker.internal:{port}/desk/api/automation/jobs"
     credential_id = f"resolveai-{scope}-automation-v1"
     credentials = {"httpHeaderAuth": {"id": credential_id, "name": f"ResolveAI {scope} automation"}}
@@ -67,7 +68,7 @@ def workflow(scope="demo", port=None):
              http("route", "Przypisz główny i wspierające", "=" + base + "/{{ $json.id }}/finish", [980, -100], '={{ JSON.stringify({lease_token: $json.lease_token, decision: "route"}) }}'),
              http("human", "Eskaluj do konsultanta", "=" + base + "/{{ $json.id }}/finish", [980, 100], '={{ JSON.stringify({lease_token: $json.lease_token, decision: "escalate"}) }}')]
     def edge(name): return {"node": name, "type": "main", "index": 0}
-    return dict(id="ResolveAIDemoV1" if scope == "demo" else "ResolveAILiveV1", name=f"ResolveAI [{scope.upper()}] — automatyczny triage",
+    return dict(id={'demo':'ResolveAIDemoV1','live':'ResolveAILiveV1','pilot':'ResolveAIPilotV1'}[scope], name=f"ResolveAI [{scope.upper()}] — automatyczny triage",
                 nodes=nodes, connections={"Co 10 sekund": {"main": [[edge("Odbierz jedno zadanie")]]},
                 "Odbierz jedno zadanie": {"main": [[edge("Analiza ze stałym ID")]]},
                 "Analiza ze stałym ID": {"main": [[edge("Routing dozwolony?")]]},
@@ -83,10 +84,12 @@ def import_payload(kind, payload):
 
 
 def main():
+    global ENV
     parser = argparse.ArgumentParser(description="Configure and publish a single ResolveAI n8n workflow; demo by default.")
-    parser.add_argument("--scope", choices=("demo", "live"), default="demo")
+    parser.add_argument("--scope", choices=("demo", "live", "pilot"), default="demo")
     parser.add_argument("--port", type=int)
     args = parser.parse_args()
+    if args.scope=='pilot':ENV=ROOT/'.env.pilot'
     if args.port is not None and not 1024 <= args.port <= 65535: parser.error("Invalid backend port")
     try:
         token = ensure_secret("DEMO_AUTOMATION_TOKEN" if args.scope == "demo" else "AUTOMATION_TOKEN")

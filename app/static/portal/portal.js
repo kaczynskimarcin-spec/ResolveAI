@@ -56,14 +56,14 @@ async function open(id,focus=false){
 }
 function decide(action){operate(async()=>{rememberDraft();const id=current.id;await api(`/cases/${id}/${action}`,'POST',{expected_revision:current.revision,note:action==='escalate'?(drafts.get(id)||''):''});drafts.delete(id);await list();await open(id);drafts.delete(id);message(action==='confirm'?'Dziękujemy za potwierdzenie rozwiązania.':'Zgłoszenie przekazano do konsultanta.');});}
 $('issue-form').onsubmit=event=>{event.preventDefault();operate(async()=>{
-  const fields=event.target.elements,body={title:fields.title.value.trim(),description:fields.description.value.trim(),mock:true};
+  const fields=event.target.elements,body={title:fields.title.value.trim(),description:fields.description.value.trim(),mock:window.resolveai?.environment!=='pilot'};
   if(!body.title||!body.description)throw Error('Podaj tytuł i opis problemu.');
   const text=JSON.stringify(body);if(!submission||submission.text!==text)submission={text,id:crypto.randomUUID()};
   const item=await api('/cases','POST',{...body,request_id:submission.id});
   await list();await open(item.id,true);submission=null;event.target.reset();
 });};
 $('refresh').onclick=()=>operate(async()=>{await api('/session','POST');await list();if(current)await open(current.id);});
-operate(async()=>{await api('/session','POST');await list();});
+operate(async()=>{if(!await window.resolveaiReady)return;if(window.resolveai?.environment==='pilot'){document.querySelector('#my-cases .hint').textContent='Zgłoszenia przypisane do Twojego konta.';document.querySelector('footer span').textContent='ResolveAI · Środowisko operacyjne';}await api('/session','POST');await list();});
 window.addEventListener('beforeunload',event=>{
   const fields=$('issue-form').elements;
   if(fields.title.value.trim()||fields.description.value.trim()||drafts.size){event.preventDefault();event.returnValue='';}

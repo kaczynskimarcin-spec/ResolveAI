@@ -19,7 +19,7 @@ function discardChanges(scope=document,ignore=[]) {
   dirty.forEach(form=>formBaselines.delete(form));return true;
 }
 window.addEventListener('beforeunload',event=>{if(Array.from(document.querySelectorAll('form[data-unsaved]')).some(isDirty)){event.preventDefault();event.returnValue='';}});
-const labels = { new: "Nowe", in_progress: "W obsłudze", resolved: "Rozwiązane", low: "Niski", medium: "Średni", high: "Wysoki", access: "Dostęp i uprawnienia", network: "Sieć", hardware: "Sprzęt", software: "Oprogramowanie", security: "Bezpieczeństwo", other: "Inne", pending: "Do oceny", accepted: "Przyjęta", rejected: "Odrzucona", auto_applied: "Automatyczny triage", stale: "Nieaktualna", unavailable: "Brak wyniku", running: "W toku", failed: "Błąd", completed: "Gotowa" };
+const labels = { new: "Nowe", in_progress: "W obsłudze", resolved: "Rozwiązane", low: "Niski", medium: "Średni", high: "Wysoki", access: "Dostęp i uprawnienia", network: "Sieć", hardware: "Sprzęt", software: "Oprogramowanie", security: "Bezpieczeństwo", other: "Inne", pending: "Do oceny", accepted: "Przyjęta", rejected: "Odrzucona", auto_applied: "Klasyfikacja automatyczna", stale: "Nieaktualna", unavailable: "Brak wyniku", running: "W toku", failed: "Błąd", completed: "Gotowa" };
 const format = (value, digits = 1) => value == null ? "—" : Number(value).toLocaleString("pl-PL", { maximumFractionDigits: digits });
 const usd = value => value == null ? "Brak wyceny" : `${format(value, 6)} USD`;
 const date = value => value ? new Date(value).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" }) : "Brak danych historycznych";
@@ -98,7 +98,7 @@ const teamOptions = () => [["", "Nieprzypisane"], ...state.teams.filter(team => 
 
 async function showView(name) {
   const loaders={overview:loadOverview,tickets:loadTickets,analyses:loadAnalyses,knowledge:loadKnowledge,settings:loadSettings,...window.itsmViews};
-  if(!loaders[name])name='overview';
+  if(!loaders[name])name='overview';if(window.resolveai?.environment==='pilot'&&window.resolveai.role!=='admin'&&['settings','evaluation'].includes(name))name='overview';
   if(name==='evaluation'&&!state.technical)name='settings';
   if(!discardChanges()){history.replaceState(null,'','#'+state.view);return;}
   const group=['tickets','analyses','sla'].includes(name)?'tickets':name==='evaluation'?'settings':name;
@@ -137,7 +137,7 @@ async function loadOverview(background=false) {
   $("budget-label").textContent = data.live_enabled?`${usd(data.daily_committed_usd)} / ${usd(data.daily_budget_usd)}`:'Płatne analizy wyłączone';
   $("budget-progress").value = data.daily_budget_usd > 0 ? Math.min(100, data.daily_committed_usd / data.daily_budget_usd * 100) : 0;
   $("operating-state").replaceChildren(el("div", { class: "state-row" }, "Płatne analizy", badge(data.live_enabled ? "Włączone" : "Wyłączone", data.live_enabled ? "blue" : "neutral")), el("div", { class: "state-row" }, "Automatyczny triage", badge(data.auto_route ? "Włączony" : "Decyzja konsultanta")), el("div", { class: "state-row" }, "Potwierdzenie rozwiązania", badge("Pracownik lub konsultant")));
-  $("kpi-notes").textContent = data.notes;
+  $("kpi-notes").textContent = data.notes;if(data.environment==="pilot")await renderOperationalOverview(data,epoch);
   $("operating-state").append(el("div", { class: "state-row" }, "Analiza nowych zgłoszeń", badge(data.automation_enabled ? (data.automation_mock ? "Automatycznie · MOCK" : "Automatycznie · OpenAI") : "Wyłączone", data.automation_enabled ? "blue" : "neutral")), el("div", { class: "state-row" }, "Zadania oczekujące / w toku", badge(String(data.automation_pending || 0))));
 }
 $("overview-refresh").onclick = () => operate(loadOverview);
@@ -180,7 +180,7 @@ async function openTicket(id, background = false) {
   $("detail-id").textContent = `ZGŁOSZENIE #${id} · WERSJA ${ticket.revision}`;
   $("detail-title").textContent = ticket.title;
   const panel = $("detail-content");
-  const mode = selectField("mode", "Tryb analizy", [["mock", "Mock · bez opłat"], ["openai", "OpenAI · płatne wywołanie"]], "mock");
+  const mode = selectField("mode", "Tryb analizy", window.resolveai?.environment==="pilot"?[["openai","Rekomendacja AI"]]:[["mock", "Mock · bez opłat"], ["openai", "OpenAI · płatne wywołanie"]], window.resolveai?.environment==="pilot"?"openai":"mock");
   const generate = action("Analizuj zgłoszenie", async () => {
     if(!discardChanges(panel))return;
     const mock = mode.querySelector("select").value === "mock";
@@ -202,7 +202,7 @@ async function openTicket(id, background = false) {
   if (!data.analyses.length) analyses.append(el("p", { class: "hint" }, "Brak analiz. Zgłoszenie możesz obsłużyć ręcznie poniżej."));
   for (const analysis of data.analyses) analyses.append(analysisCard(analysis, ticket));
   panel.append(analyses, manualForm(ticket));
-  panel.append(el("section", { class: "detail-section" }, el("h3", {}, "Historia operacyjna"), data.audit.map(entry => el("div", { class: "audit-entry" }, el("strong", {}, entry.action), el("small", {}, ` · ${entry.actor} · ${date(entry.created_at)}`), el("p", {}, JSON.stringify(entry.details))))));
+  panel.append(el("section", { class: "detail-section" }, el("h3", {}, "Historia operacyjna"), data.audit.map(entry => el("div", { class: "audit-entry" }, el("strong", {}, entry.action), el("small", {}, ` · ${entry.actor_name||entry.actor} · ${date(entry.created_at)}`), el("p", {}, JSON.stringify(entry.details))))));
   if (!$("ticket-dialog").open) $("ticket-dialog").showModal();
   organizeTicketDetail(panel);
 }
@@ -243,7 +243,7 @@ function analysisCard(analysis, ticket) {
     if (analysis.review === "pending") {
       const note = el("textarea", { name:'review_note', rows: 2, maxLength: 2000, placeholder: "Uzasadnienie decyzji konsultanta", required: true });
       const review = decision => async () => { if (!note.value.trim()) { notice("Dodaj komentarz uzasadniający decyzję.",true); return; } if (!note.reportValidity() || !discardChanges($("detail-content"),[reviewForm])) return; await api(`/desk/api/analyses/${analysis.id}/review`, "POST", { decision, expected_revision: ticket.revision, note: note.value }); await openTicket(ticket.id); notice("Decyzja zapisana w historii."); };
-      const reviewForm=el('form',{class:'review-form'},el("label", { class: "review-note" }, "Komentarz do decyzji", note),el('div',{class:'actions'},el('button',{class:'primary'},analysis.mock?'Zastosuj symulowany triage':'Zatwierdź i zastosuj triage'),action('Odrzuć rekomendację',review('reject'),'danger')));
+      const reviewForm=el('form',{class:'review-form'},el("label", { class: "review-note" }, "Komentarz do decyzji", note),el('div',{class:'actions'},el('button',{class:'primary'},analysis.mock?'Zastosuj symulowany triage':'Zatwierdź klasyfikację i przydział'),action('Odrzuć rekomendację',review('reject'),'danger')));
       reviewForm.onsubmit=event=>{event.preventDefault();operate(review('accept'));};
       card.append(reviewForm,el("p", { class: "hint" }, "Zatwierdzenie zmienia klasyfikację i przydział. Nie zamyka zgłoszenia ani nie wysyła odpowiedzi."));
     }
@@ -291,7 +291,7 @@ $("knowledge-next").onclick = () => operate(async () => { state.knowledgeOffset 
 async function editDocument(id) {
   const form = $("document-form"); form.reset(); state.document = id ? await api(`/desk/api/knowledge/${id}`) : null;
   if (state.document) { form.elements.title.value = state.document.title; form.elements.content.value = state.document.content; form.elements.active.checked = state.document.active; if (form.elements.employee_visible) form.elements.employee_visible.checked = state.document.employee_visible; }
-  $("delete-document").hidden = !id; $("document-dialog").showModal();
+  const readOnly=window.resolveai?.environment==="pilot"&&window.resolveai.role!=="admin";form.elements.title.readOnly=readOnly;form.elements.content.readOnly=readOnly;form.elements.active.disabled=readOnly;form.elements.employee_visible.disabled=readOnly;form.querySelector(".primary").hidden=readOnly;$("delete-document").hidden = !id||readOnly; $("document-dialog").showModal();
   trackForm(form);
 }
 $("new-document").onclick = () => operate(() => editDocument(null));
@@ -303,7 +303,7 @@ async function loadSettings() {
   state.settings = await api("/desk/api/settings"); await loadTeams();
   const f = $("settings-form").elements;
   for (const [name, value] of Object.entries(state.settings)) if (name !== "revision" && f[name]) { if (typeof value === "boolean") f[name].checked = value; else f[name].value = value; }
-  $("settings-revision").textContent = `Wersja ${state.settings.revision}`;
+  if(window.resolveai?.environment==="pilot")await loadIdentityAdministration();$("settings-revision").textContent = `Wersja ${state.settings.revision}`;
   trackForm($('settings-form'));
   $("team-list").replaceChildren(...state.teams.map(team => {
     const form = el("form", { class: "team-editor" }, el("div", { class: "form-grid" }, el("label", {}, "Nazwa", el("input", { name: "name", required: true, maxLength: 100, value: team.name })), el("label", {}, "Zakres odpowiedzialności", el("input", { name: "description", maxLength: 2000, value: team.description }))), el("label", { class: "check" }, el("input", { name: "active", type: "checkbox", checked: team.active }), "Aktywny"), el("button", { class: "secondary" }, "Zapisz zespół"));
@@ -315,7 +315,7 @@ $("team-form").onsubmit = event => { event.preventDefault(); operate(async () =>
 $('technical-toggle').checked=state.technical;
 $('technical-toggle').onchange=event=>{state.technical=event.target.checked;document.body.classList.toggle('technical-mode',state.technical);try{sessionStorage.setItem('resolveai-technical',String(state.technical));}catch{};};
 window.addEventListener('hashchange',()=>operate(()=>showView(location.hash.slice(1)||'overview')));
-operate(async () => { await loadTeams(); await showView(location.hash.slice(1)||'overview'); });
+operate(async () => { if(!await window.resolveaiReady)return;await loadTeams(); await showView(location.hash.slice(1)||'overview'); });
 setInterval(() => {
   if (state.busy || document.hidden) return;
   if ($("ticket-dialog").open) {

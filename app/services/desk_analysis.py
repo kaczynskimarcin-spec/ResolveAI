@@ -80,6 +80,10 @@ def recommendation_schema(team_ids):
 
 
 def run_analysis(session, ticket_id, request, *, defer_routing=False, portal=False):
+    from app.config import environment, require_paid_approval
+    if environment()=='pilot':
+        if request.mock:raise HTTPException(422,'Symulacje są dostępne wyłącznie w osobnym demo.')
+        require_paid_approval()
     # One short PostgreSQL lock serializes reservations across processes/workers.
     configuration = settings_record(session, lock=True)
     duplicate = pending_duplicate(session, request, ticket_id)

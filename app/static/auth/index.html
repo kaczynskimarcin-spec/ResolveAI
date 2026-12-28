@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ResolveAI · Logowanie</title><link rel="stylesheet" href="/auth/assets/style.css"><script src="/auth/assets/session.js" defer></script><script src="/auth/assets/login.js" defer></script></head>
+<body><main><a class="brand" href="/auth/login">ResolveAI</a><p class="subtitle">Zarządzanie obsługą IT</p><h1>Zaloguj się</h1><p id="message" role="status" hidden></p>
+<form id="login-form"><label>Login<input name="login" autocomplete="username" required maxlength="254"></label><label>Hasło<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label><button>Zaloguj się</button></form>
+<a id="sso-link" href="/auth/sso/start" hidden>Zaloguj się kontem firmowym</a>
+<form id="password-form" hidden><p>Hasło tymczasowe wymaga zmiany. Użyj co najmniej 14 znaków.</p><label>Aktualne hasło<input name="current_password" type="password" autocomplete="current-password" required maxlength="128"></label><label>Nowe hasło<input name="new_password" type="password" autocomplete="new-password" required minlength="14" maxlength="128"></label><label>Powtórz nowe hasło<input name="confirmation" type="password" autocomplete="new-password" required minlength="14" maxlength="128"></label><button>Zmień hasło</button></form>
+<p class="hint">Dostęp jest przeznaczony dla uprawnionych użytkowników. Nie przesyłaj haseł ani kodów dostępu w zgłoszeniach.</p></main></body></html>

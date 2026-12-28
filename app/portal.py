@@ -42,6 +42,11 @@ class Decision(StrictModel):
 
 
 def owner(request):
+    from app.config import environment
+    if environment()=='pilot':
+        identity=getattr(request.state,'identity',None)
+        if not identity:raise HTTPException(401,'Zaloguj się do portalu.')
+        return sha256(('user:'+identity['id']).encode()).hexdigest()
     token = request.cookies.get(COOKIE, "")
     if not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
         raise HTTPException(401, "Rozpocznij sesję portalu w tej przeglądarce.")
@@ -55,6 +60,9 @@ def page():
 
 @router.post("/api/session")
 def start_session(request: Request, response: Response):
+    from app.config import environment
+    if environment()=='pilot':
+        return {'ready':True,'edition':'pilot','authentication':'user-account'}
     if not re.fullmatch(r"[A-Za-z0-9_-]{43}", request.cookies.get(COOKIE, "")):
         response.set_cookie(COOKIE, secrets.token_urlsafe(32), httponly=True, samesite="strict", path="/portal", max_age=86400)
     return {"ready": True, "edition": "local-portfolio", "authentication": "browser-capability"}
@@ -109,10 +117,14 @@ def detail(case_id: UUID, request: Request, session: DB):
 
 @router.post("/api/cases", status_code=201)
 def submit(payload: Submission, request: Request, session: DB):
+    from app.config import environment, paid_enabled
+    operational=environment()=='pilot'
+    if operational and payload.mock:raise HTTPException(422,'Środowisko operacyjne nie przyjmuje danych symulowanych.')
     identity = owner(request)
     settings = SettingsInput.model_validate(settings_record(session, lock=True).values)
     if not payload.title.strip() or not payload.description.strip(): raise HTTPException(422, "Podaj tytuł i opis.")
-    if not payload.mock and (not settings.portal_live_enabled or not settings.live_enabled): raise HTTPException(403, "Płatna samoobsługa jest wyłączona.")
+    ai_available=settings.portal_live_enabled and settings.live_enabled and paid_enabled()
+    if not operational and not payload.mock and not ai_available: raise HTTPException(403, "Płatna samoobsługa jest wyłączona.")
     fingerprint = sha256(json.dumps(payload.model_dump(exclude={"request_id"}), sort_keys=True).encode()).hexdigest()
     session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": "portal:" + str(payload.request_id)})
     case = session.get(PortalCase, str(payload.request_id))
@@ -127,6 +139,11 @@ def submit(payload: Submission, request: Request, session: DB):
     session.add(case); sla.start(session, ticket)
     audit(session, "portal.submitted", ticket.id, actor="employee", case_id=case.id, mock=case.mock)
     session.commit()
+    if operational and not ai_available:
+        ticket=ticket_for_update(session,case.ticket_id)
+        handoff(session,case,ticket,'Analiza AI jest wstrzymana. Zgłoszenie przyjęto do obsługi konsultanta.')
+        session.commit()
+        return case_view(session,case)
     try:
         run_analysis(session, ticket.id, AnalysisRequest(request_id=case.analysis_id, expected_revision=ticket.revision, mock=case.mock), portal=True)
     except HTTPException:

@@ -47,6 +47,11 @@ def get_settings(session: DB):
 
 @router.put("/api/settings")
 def update_settings(payload: SettingsUpdate, session: DB):
+    from app.config import environment
+    if environment()=='pilot' and (payload.automation_mock or payload.rag_mode=='hybrid_demo'):
+        raise HTTPException(422,'Pilot obsługuje rzeczywiste AI i firmową wiedzę. Symulacje pozostają w oddzielnym demo.')
+    if environment()=='pilot' and payload.rag_mode=='semantic_openai':
+        raise HTTPException(422,'W pilocie użyj wyszukiwania tekstowego. Płatny indeks semantyczny wymaga osobnego przygotowania firmowego korpusu.')
     row = settings_record(session, lock=True)
     if row.revision != payload.revision:
         raise HTTPException(409, "Ustawienia zmieniono w innym oknie. Odśwież formularz.")
@@ -184,6 +189,7 @@ def ticket_queue(session: DB, q: str = Query(default="", max_length=100), status
 
 @router.get("/api/tickets/{ticket_id}")
 def ticket_detail(ticket_id: int, session: DB):
+    from app.auth import audit_views
     row = session.get(TicketRecord, ticket_id)
     if row is None:
         raise HTTPException(404, "Ticket not found")
@@ -191,7 +197,7 @@ def ticket_detail(ticket_id: int, session: DB):
     events = session.scalars(select(AuditEvent).where(AuditEvent.ticket_id == ticket_id).order_by(AuditEvent.id.desc()).limit(50))
     jobs = session.scalars(select(AutomationJob).where(AutomationJob.ticket_id == ticket_id).order_by(AutomationJob.created_at.desc()).limit(10))
     return dict(ticket=view_ticket(row, session.get(TicketWork, ticket_id)), sla=sla.view(session.get(SlaClock, ticket_id), row), analyses=[analysis_view(item) for item in analyses], automation=[job_view(item) for item in jobs],
-                audit=[dict(id=item.id, action=item.action, actor=item.actor, details=item.details, created_at=item.created_at) for item in events])
+                audit=audit_views(session,events,details=True))
 
 
 @router.patch("/api/tickets/{ticket_id}/work")
@@ -272,6 +278,7 @@ def review_analysis(analysis_id: str, payload: ReviewRequest, session: DB):
 
 @router.get("/api/overview")
 def overview(session: DB):
+    from app.config import paid_enabled,environment
     configuration = settings_record(session)
     settings = SettingsInput.model_validate(configuration.values)
     session.commit()
@@ -293,6 +300,7 @@ def overview(session: DB):
     gross = savings_minutes / 60 * settings.hourly_cost_usd if savings_minutes is not None and settings.hourly_cost_usd > 0 else None
     categories = session.execute(select(TicketWork.category, func.count()).group_by(TicketWork.category)).all()
     return dict(total_tickets=sum(counts.values()), status_counts=counts,
+        environment=environment(),paid_approved=paid_enabled(),
         escalated=session.scalar(select(func.count()).select_from(TicketWork).join(TicketRecord).where(TicketWork.escalated.is_(True), TicketRecord.status != "resolved")),
         knowledge_documents=session.scalar(select(func.count()).select_from(KnowledgeDocument).where(KnowledgeDocument.active.is_(True))),
         analyzed_tickets=analyzed, auto_triaged_tickets=auto, automation_percent=round(100 * auto / analyzed, 1) if analyzed else None,

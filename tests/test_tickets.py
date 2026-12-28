@@ -40,7 +40,7 @@ class TicketPersistenceTests(unittest.TestCase):
         )
         cls.addClassCleanup(cls.drop_database)
         cls.test_url = url.set(database=cls.test_name)
-        cls.environment = dict(os.environ, DATABASE_URL=cls.test_url.render_as_string(hide_password=False))
+        cls.environment = dict(os.environ, RESOLVEAI_ENV='test', AUTH_COOKIE_SECURE='false', DATABASE_URL=cls.test_url.render_as_string(hide_password=False))
         cls.run_alembic("upgrade", "head")
         cls.log = tempfile.TemporaryFile(mode="w+b")
         cls.addClassCleanup(cls.log.close)
@@ -130,7 +130,7 @@ class TicketPersistenceTests(unittest.TestCase):
         status, schema = self.request("GET", "/openapi.json")
         self.assertEqual(status, 200)
         self.assertTrue({"/health", "/tickets", "/tickets/{ticket_id}", "/playground/generate"} <= set(schema["paths"]))
-        self.assertTrue(all(path.startswith(("/desk/api/", "/portal/api/")) for path in set(schema["paths"]) - {"/health", "/tickets", "/tickets/{ticket_id}", "/playground/generate"}))
+        self.assertTrue(all(path.startswith(("/desk/api/", "/portal/api/", "/auth/")) for path in set(schema["paths"]) - {"/health", "/ready", "/tickets", "/tickets/{ticket_id}", "/playground/generate"}))
         self.assertEqual(set(schema["paths"]["/tickets"]), {"get", "post"})
         operations = schema["paths"]["/tickets/{ticket_id}"]
         self.assertEqual(set(operations), {"get", "patch", "delete"})

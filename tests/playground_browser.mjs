@@ -32,7 +32,7 @@ const origin = `http://127.0.0.1:${port}`;
 const profile = await mkdtemp(path.join(os.tmpdir(), "resolveai-browser-"));
 let server, chrome, socket, cdp;
 try {
-  server = spawn(python, ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", String(port), "--log-level", "warning", "--no-access-log"], { cwd: root, windowsHide: true, stdio: "ignore" });
+  server = spawn(python, ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", String(port), "--log-level", "warning", "--no-access-log"], { cwd: root, env:{...process.env,RESOLVEAI_ENV:'test',AUTH_COOKIE_SECURE:'false'}, windowsHide: true, stdio: "ignore" });
   await until(async () => (await fetch(`${origin}/playground`)).ok, "backend startup");
   chrome = spawn(browser, ["--headless=new", "--disable-gpu", "--disable-background-networking", "--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1440,1100", "about:blank"], { windowsHide: true, stdio: "ignore" });
   let debugPort;

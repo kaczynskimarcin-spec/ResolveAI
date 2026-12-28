@@ -17,6 +17,11 @@ def now():
 
 
 def audit(session, action, ticket_id=None, *, actor="local-consultant", **details):
+    from app.auth import actor_context
+    identity=actor_context.get()
+    if identity and actor in {'local-consultant','employee'}:
+        actor='usr:'+identity['id']
+        details=dict(details,actor_role=identity['role'])
     session.add(AuditEvent(action=action, ticket_id=ticket_id, actor=actor, details=details))
 
 
@@ -31,7 +36,9 @@ def digest(ticket):
 
 
 def settings_record(session, *, lock=False):
-    session.execute(insert(DeskSettings).values(id=1, revision=1, values=SettingsInput().model_dump()).on_conflict_do_nothing())
+    from app.config import environment
+    defaults=SettingsInput(automation_mock=False,daily_budget_usd=0,request_cap_usd=0) if environment()=='pilot' else SettingsInput()
+    session.execute(insert(DeskSettings).values(id=1, revision=1, values=defaults.model_dump()).on_conflict_do_nothing())
     query = select(DeskSettings).where(DeskSettings.id == 1)
     return session.scalar(query.with_for_update() if lock else query)
 

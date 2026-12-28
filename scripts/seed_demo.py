@@ -86,7 +86,8 @@ def ensure_database(source_url, target_url):
 
 def demo_environment(url):
     # Blank overrides dotenv, so the demo process cannot use the developer's API key.
-    return dict(os.environ, DATABASE_URL=url.render_as_string(hide_password=False), OPENAI_API_KEY="", OPENAI_MODEL="mock-only-demo",
+    inherited={key:value for key,value in os.environ.items() if not key.startswith(('OIDC_','PILOT_BOOTSTRAP','AUTH_SESSION_SECRET'))}
+    return dict(inherited, RESOLVEAI_ENV='demo', AUTH_COOKIE_SECURE='false', OPENAI_PAID_ENABLED='false', DATABASE_URL=url.render_as_string(hide_password=False), OPENAI_API_KEY="", OPENAI_MODEL="mock-only-demo",
                 AUTOMATION_TOKEN=os.environ.get("DEMO_AUTOMATION_TOKEN", ""))
 
 
