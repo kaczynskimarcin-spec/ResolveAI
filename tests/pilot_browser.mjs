@@ -37,7 +37,7 @@ await browserScenario('pilot',async({evaluate,ready,navigate,cdp,requests,screen
   await until(()=>evaluate("location.pathname==='/portal'&&window.resolveai?.authenticated&&document.getElementById('cases').textContent.includes('Nie masz')"),'employee portal');await ready();
   assert.equal(await evaluate("fetch('/tickets').then(r=>r.status)"),403);
   assert.match(await evaluate("document.querySelector('#my-cases .hint').textContent"),/konta/);
-  await evaluate("var f=document.getElementById('issue-form');f.elements.title.value='Test zgłoszenia pracownika';f.elements.description.value='Problem testowy, AI jest wstrzymane';f.requestSubmit();f.requestSubmit()");await ready();
+  await evaluate("var f=document.getElementById('issue-form');f.elements.description.value='Problem testowy, AI jest wstrzymane';f.requestSubmit();f.requestSubmit()");await ready();
   assert.match(await evaluate("document.getElementById('detail').textContent"),/Przekazano do konsultanta/);
   assert.equal(requests.filter(r=>r.method==='POST'&&r.url.endsWith('/portal/api/cases')).length,1);
   const employeeTicket=await evaluate('current.ticket_id');

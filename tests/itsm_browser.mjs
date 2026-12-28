@@ -9,7 +9,7 @@ await browserScenario('demo',async({origin,evaluate,ready,navigate,cdp,requests,
  await call('/desk/api/knowledge/'+entry.id,'PUT',{title:article.title,content:procedure,active:true,employee_visible:true,version:article.version});
  const policy=await call('/desk/api/sla');await call('/desk/api/sla','PUT',{revision:policy.revision,enabled:true,policies:policy.policies});
  await navigate('/portal');await until(()=>evaluate("document.querySelector('#cases').textContent.includes('Nie masz')"),'session');await ready();
- await evaluate("var f=document.getElementById('issue-form');f.elements.title.value='VPN timeout';f.elements.description.value='VPN nie laczy, Internet dziala';f.requestSubmit();f.requestSubmit()");
+ await evaluate("var f=document.getElementById('issue-form');f.elements.description.value='VPN nie laczy, Internet dziala';f.requestSubmit();f.requestSubmit()");
  await until(()=>evaluate("document.getElementById('confirm')!==null"),'RAG recommendation');await ready();
  assert.equal(requests.filter(r=>r.method==='POST'&&r.url.endsWith('/portal/api/cases')).length,1,'One submission on double click');
  assert.match(await evaluate("document.getElementById('detail').textContent"),/Tryb demonstracyjny/);
@@ -20,13 +20,13 @@ await browserScenario('demo',async({origin,evaluate,ready,navigate,cdp,requests,
  assert.equal(await evaluate('document.documentElement.scrollWidth<=window.innerWidth'),true);
  await screenshot('resolveai-portal-mobile.png');
  await cdp('Emulation.clearDeviceMetricsOverride');
- await evaluate("var f=document.getElementById('issue-form');f.elements.title.value='VPN timeout nadal występuje';f.elements.description.value='VPN timeout, Internet działa';f.requestSubmit()");await ready();
+ await evaluate("var f=document.getElementById('issue-form');f.elements.description.value='VPN timeout, Internet działa';f.requestSubmit()");await ready();
  assert.ok(await evaluate("document.getElementById('escalate')!==null"));
  await evaluate(`window.realFetch=window.fetch;window.fetch=async(...args)=>String(args[0]).endsWith('/escalate')?new Response(JSON.stringify({detail:'Unavailable'}),{status:503,headers:{'Content-Type':'application/json'}}):window.realFetch(...args);
  document.getElementById('escalation-note').value='Test po wykonaniu kroków nadal nie działa';document.getElementById('escalate').click()`);await ready();
  assert.match(await evaluate("document.getElementById('notice').textContent"),/chwilowo niedostępna/);
  assert.equal(await evaluate("document.getElementById('escalation-note').value"),'Test po wykonaniu kroków nadal nie działa');
- await evaluate("window.fetch=window.realFetch;document.getElementById('refresh').click()");await ready();
+ await evaluate("window.fetch=window.realFetch;operate(async()=>{await list();if(current)await open(current.id);})");await ready();
  assert.equal(await evaluate("document.getElementById('escalation-note').value"),'Test po wykonaniu kroków nadal nie działa','Refresh preserves escalation draft');
  const escalatedTicket=await evaluate('current.ticket_id');
  await evaluate("document.getElementById('escalate').click()");await ready();
@@ -37,7 +37,7 @@ await browserScenario('demo',async({origin,evaluate,ready,navigate,cdp,requests,
  await evaluate("document.getElementById('reply').value='<b>Proszę</b> o pomoc';document.getElementById('send-reply').click();document.getElementById('send-reply').click()");await ready();
  assert.equal(await evaluate("document.querySelectorAll('.message.employee').length"),1);
  assert.equal(await evaluate("document.querySelector('.message.employee p').textContent"),'<b>Proszę</b> o pomoc');
- await evaluate("var f=document.getElementById('issue-form');f.elements.title.value='Podejrzane MFA';f.elements.description.value='Nieznane żądanie MFA i problem VPN';f.requestSubmit()");await ready();
+ await evaluate("var f=document.getElementById('issue-form');f.elements.description.value='Nieznane żądanie MFA i problem VPN';f.requestSubmit()");await ready();
  assert.equal(await evaluate("document.getElementById('confirm')===null"),true,'Risk case offers no self-service confirmation');
  await navigate('/desk');
  await until(()=>evaluate("document.querySelectorAll('.metric').length===4"),'desk');await ready();
