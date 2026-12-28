@@ -85,10 +85,10 @@ def ensure_database(source_url, target_url):
             connection.execute(sql.SQL("COMMENT ON DATABASE {} IS {}").format(sql.Identifier(target_url.database), sql.Literal(MARKER)))
 
 
-def demo_environment(url):
-    # Blank overrides dotenv, so the demo process cannot use the developer's API key.
+def demo_environment(url, ai=None):
+    # Blank overrides dotenv: without an explicit (key, model) pair the process cannot use the developer's API key.
     inherited={key:value for key,value in os.environ.items() if not key.startswith(('OIDC_','PILOT_BOOTSTRAP','AUTH_SESSION_SECRET'))}
-    return dict(inherited, RESOLVEAI_ENV='demo', AUTH_COOKIE_SECURE='false', OPENAI_PAID_ENABLED='false', DATABASE_URL=url.render_as_string(hide_password=False), OPENAI_API_KEY="", OPENAI_MODEL="mock-only-demo",
+    return dict(inherited, RESOLVEAI_ENV='demo', AUTH_COOKIE_SECURE='false', OPENAI_PAID_ENABLED='false', DATABASE_URL=url.render_as_string(hide_password=False), OPENAI_API_KEY=ai[0] if ai else "", OPENAI_MODEL=ai[1] if ai else "mock-only-demo", RESOLVEAI_AI="true" if ai else "false",
                 AUTOMATION_TOKEN=os.environ.get("DEMO_AUTOMATION_TOKEN", ""))
 
 

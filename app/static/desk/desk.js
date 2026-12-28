@@ -248,7 +248,7 @@ async function openTicket(id, background = false) {
   $("detail-id").textContent = `Zgłoszenie #${id}`;
   $("detail-title").textContent = ticket.title;
   const panel = $("detail-content");
-  const mode = selectField("mode", "Tryb analizy", window.resolveai?.environment==="pilot"?[["openai","Rekomendacja AI"]]:[["mock", "Reguły lokalne · bez opłat"], ["openai", "OpenAI · płatne wywołanie"]], window.resolveai?.environment==="pilot"?"openai":"mock");
+  const mode = selectField("mode", "Tryb analizy", window.resolveai?.environment==="pilot"?[["openai","Rekomendacja AI"]]:[["mock", "Reguły lokalne · bez opłat"], ["openai", "OpenAI · płatne wywołanie"]], window.resolveai?.environment==="pilot"||window.resolveai?.ai?"openai":"mock");
   const generate = action("Analizuj zgłoszenie", async () => {
     if(!discardChanges(panel))return;
     const mock = mode.querySelector("select").value === "mock";

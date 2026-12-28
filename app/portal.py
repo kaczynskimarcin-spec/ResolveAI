@@ -120,7 +120,7 @@ def detail(case_id: UUID, request: Request, session: DB):
 
 @router.post("/api/cases", status_code=201)
 def submit(payload: Submission, request: Request, session: DB):
-    from app.config import environment, paid_enabled
+    from app.config import ai_enabled, environment, paid_enabled
     operational=environment()=='pilot'
     if operational and payload.mock:raise HTTPException(422,'To środowisko wymaga rzeczywistej analizy AI.')
     identity = owner(request)
@@ -128,6 +128,7 @@ def submit(payload: Submission, request: Request, session: DB):
     if not payload.title.strip() or not payload.description.strip(): raise HTTPException(422, "Podaj tytuł i opis.")
     ai_available=settings.portal_live_enabled and settings.live_enabled and paid_enabled()
     if not operational and not payload.mock and not ai_available: raise HTTPException(403, "Płatna samoobsługa jest wyłączona.")
+    mock = payload.mock and not (ai_enabled() and ai_available)  # With --ai the server picks OpenAI, not the page.
     fingerprint = sha256(json.dumps(payload.model_dump(exclude={"request_id"}), sort_keys=True).encode()).hexdigest()
     session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": "portal:" + str(payload.request_id)})
     case = session.get(PortalCase, str(payload.request_id))
@@ -138,7 +139,7 @@ def submit(payload: Submission, request: Request, session: DB):
     ticket = TicketRecord(title=payload.title, description=payload.description)
     session.add(ticket); session.flush()
     case = PortalCase(id=str(payload.request_id), owner_hash=identity, fingerprint=fingerprint, ticket_id=ticket.id,
-        analysis_id=str(uuid5(NAMESPACE_URL, "resolveai:portal:" + str(payload.request_id))), state="open", mock=payload.mock, consultant_involved=False)
+        analysis_id=str(uuid5(NAMESPACE_URL, "resolveai:portal:" + str(payload.request_id))), state="open", mock=mock, consultant_involved=False)
     session.add(case); sla.start(session, ticket)
     audit(session, "portal.submitted", ticket.id, actor="employee", case_id=case.id, mock=case.mock)
     session.commit()

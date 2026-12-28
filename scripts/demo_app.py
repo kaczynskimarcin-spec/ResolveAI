@@ -1,4 +1,4 @@
-"""Local entry point with sample data. Paid AI stays blocked; the manual benchmark has a separate opt-in."""
+"""Local entry point with sample data. Paid AI stays blocked unless started with --ai; the manual benchmark has a separate opt-in."""
 import json
 import os
 import re
@@ -6,14 +6,15 @@ import re
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from app.config import get_database_url
+from app.config import ai_enabled, get_database_url
 from scripts.seed_demo import MARKER
 
 url = get_database_url()
 if not re.fullmatch(r"resolveai_demo(?:_[a-z0-9_]{1,40})?", url.database or "") or url.host not in {"localhost", "127.0.0.1", "::1"}:
     raise RuntimeError("Demo requires a separate local resolveai_demo database. Start with python -m scripts.start.")
-os.environ["OPENAI_API_KEY"] = ""
-os.environ["OPENAI_MODEL"] = "mock-only-demo"
+if not ai_enabled():
+    os.environ["OPENAI_API_KEY"] = ""
+    os.environ["OPENAI_MODEL"] = "mock-only-demo"
 os.environ["AUTOMATION_TOKEN"] = os.environ.get("DEMO_AUTOMATION_TOKEN", "")
 
 from app.main import app
@@ -29,7 +30,7 @@ if marker != MARKER or seeded != 1:
 async def demo_guard(request, call_next):
     paid_path = request.url.path in {"/playground/generate", "/portal/api/cases"} or re.fullmatch(r"/desk/api/tickets/[0-9]+/analyses/?", request.url.path)
     settings_path = request.url.path.rstrip("/") == "/desk/api/settings"
-    if request.method in {"POST", "PUT", "PATCH"} and (paid_path or settings_path):
+    if not ai_enabled() and request.method in {"POST", "PUT", "PATCH"} and (paid_path or settings_path):
         content = bytearray()
         async for part in request.stream():
             content.extend(part)
@@ -47,7 +48,7 @@ async def demo_guard(request, call_next):
             or payload.get("automation_mock", True) is not True or payload.get("daily_budget_usd", 0) != 0
             or payload.get("request_cap_usd", 0) != 0))
         if unsafe:
-            return JSONResponse({"detail": "Płatne AI jest zablokowane w tej instalacji. Dostępne są reguły lokalne."}, status_code=403)
+            return JSONResponse({"detail": "Płatne AI jest zablokowane w tej instalacji. Działają reguły lokalne, a OpenAI włącza start z opcją --ai."}, status_code=403)
     response = await call_next(request)
     if response.status_code == 200 and request.url.path.rstrip("/") == "/desk/api/overview":
         payload = json.loads(b"".join([part async for part in response.body_iterator]))

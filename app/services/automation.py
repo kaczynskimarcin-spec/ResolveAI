@@ -6,6 +6,7 @@ from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 from fastapi import HTTPException
 from sqlalchemy import or_, select
 
+from app.config import ai_enabled
 from app.desk_models import Analysis, AutomationJob, DeskSettings, Team
 from app.desk_schemas import AIRecommendation, AnalysisRequest, SettingsInput
 from app.models import TicketRecord
@@ -123,7 +124,7 @@ def analyze(session, job_id, lease_token):
         job.status = "analyzed"
         session.commit(); return response(session, settings, configuration, job, ticket)
     demo = (session.get_bind().url.database or "").startswith("resolveai_demo")
-    if job.attempts > 5 or (demo and not job.mock) or (not job.mock and settings.automation_mock):
+    if job.attempts > 5 or (demo and not job.mock and not ai_enabled()) or (not job.mock and settings.automation_mock):
         job.status = "analyzed"; job.error = "Wstrzymano zadanie zgodnie z limitem prób lub trybem analizy."
         session.commit(); return response(session, settings, configuration, job, ticket)
     job.status = "analyzing"; job.updated_at = now()

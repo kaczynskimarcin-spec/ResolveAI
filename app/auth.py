@@ -21,7 +21,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.config import environment
+from app.config import ai_enabled, environment
 from app.database import get_session
 from app.desk_models import AuthSession, AuthThrottle, AuthUser
 from app.desk_schemas import StrictModel
@@ -182,7 +182,7 @@ def issue_session(session,user,response,request):
 @router.get('/me')
 def me(request: Request, session: DB):
     if environment() != 'pilot':
-        return dict(authenticated=False,login_required=False,role='admin',environment=environment(),csrf=None)
+        return dict(authenticated=False,login_required=False,role='admin',environment=environment(),ai=ai_enabled(),csrf=None)
     user=identity(session,request)
     if user:
         return dict(authenticated=True,login_required=True,environment='pilot',**user)

@@ -18,6 +18,11 @@ def paid_enabled() -> bool:
     return environment() != "pilot" or os.getenv("OPENAI_PAID_ENABLED", "false").lower() == "true"
 
 
+def ai_enabled() -> bool:
+    """Local start with --ai: the owner chose OpenAI for new tickets. Budgets still apply."""
+    return environment() != "pilot" and os.getenv("RESOLVEAI_AI", "false").lower() == "true"
+
+
 def require_paid_approval():
     from fastapi import HTTPException
     if not paid_enabled():

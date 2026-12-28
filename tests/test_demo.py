@@ -170,6 +170,23 @@ class DemoIntegrationTests(unittest.TestCase):
         # Only the demo process has a blank API key, the parent environment is untouched.
         self.assertEqual(demo_environment(self.url)["OPENAI_API_KEY"], "")
 
+    def test_openai_mode_needs_a_key_and_a_known_price_and_can_be_switched_off(self):
+        from unittest.mock import patch
+        from scripts.start import openai_configuration, select_mode
+        for key, model in (("", "gpt-6-luna"), ("test-key", ""), ("test-key", "unknown-model")):
+            with patch.dict(os.environ, OPENAI_API_KEY=key, OPENAI_MODEL=model), self.assertRaises(ValueError) as failure:
+                openai_configuration()
+            self.assertNotIn("test-key", str(failure.exception))
+        with patch.dict(os.environ, OPENAI_API_KEY="test-key", OPENAI_MODEL="gpt-6-luna"):
+            self.assertEqual(openai_configuration(), ("test-key", "gpt-6-luna"))
+        enabled = demo_environment(self.url, ("test-key", "gpt-6-luna"))
+        self.assertEqual((enabled["RESOLVEAI_AI"], enabled["OPENAI_API_KEY"]), ("true", "test-key"))
+        fields = ("live_enabled", "portal_live_enabled", "automation_mock", "daily_budget_usd", "request_cap_usd")
+        read = lambda: tuple(self.request("GET", "/desk/api/settings")[1][name] for name in fields)
+        self.addCleanup(select_mode, self.url, False)
+        select_mode(self.url, True); self.assertEqual(read(), (True, True, False, 1, .03))
+        select_mode(self.url, False); self.assertEqual(read(), (False, False, True, 0, 0))
+
     def test_rag_works_and_mock_analysis_has_no_expected_answers_in_sources(self):
         sources = self.request("GET", "/desk/api/search?q=VPN")[1]
         self.assertTrue(sources)

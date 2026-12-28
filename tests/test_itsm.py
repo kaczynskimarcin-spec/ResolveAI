@@ -55,6 +55,21 @@ class PortalSlaTests(unittest.TestCase):
             self.assertIsNotNone(session.get(SlaClock, case["ticket_id"]).first_response_at)
             self.assertFalse(session.get(PortalCase, case["id"]).consultant_involved)
 
+    def test_ai_start_mode_sends_portal_tickets_to_openai_within_the_budget(self):
+        self.settings(live_enabled=True, portal_live_enabled=True, daily_budget_usd=1)
+        self.assertTrue(self.portal()[1]["mock"])  # The browser asks for local rules and gets them.
+        self.generate.assert_not_called()
+        with patch.dict("os.environ", RESOLVEAI_AI="true"):
+            self.assertTrue(self.request("GET", "/auth/me")[1]["ai"])
+            key = str(uuid4())
+            status, case = self.portal(key=key)
+            self.assertEqual((status, case["mock"]), (201, False))
+            self.assertEqual(self.portal(key=key)[1]["ticket_id"], case["ticket_id"])
+            self.generate.assert_called_once()
+            self.settings(live_enabled=True, portal_live_enabled=True, daily_budget_usd=0)
+            self.assertEqual(self.portal()[1]["state"], "escalated")  # No budget: a person takes over.
+            self.generate.assert_called_once()
+
     def test_ownership_idempotency_validation_and_risk_escalation(self):
         key = str(uuid4())
         with ThreadPoolExecutor(max_workers=5) as executor:

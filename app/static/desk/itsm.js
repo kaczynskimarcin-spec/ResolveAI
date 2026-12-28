@@ -13,7 +13,7 @@ document.querySelector('#document-form .actions').before(employeeVisible,el('p',
 const settingsGrid=document.querySelector('#settings-form .form-grid');
 settingsGrid.append(selectField('rag_mode','Dobór artykułów',[['text','Tekstowy'],['hybrid_demo','Hybrydowe · indeks lokalny'],['semantic_openai','Semantyczne · tylko gotowy cache']], 'text'),
   el('label',{class:'check'},el('input',{type:'checkbox',name:'sla_enabled'}),el('span',{},'Pilnuj terminów SLA',el('small',{},'Dotyczy nowych zgłoszeń. Czasy ustawisz w Raportach, w zakładce Terminy SLA.'))),
-  el('label',{class:'check'},el('input',{type:'checkbox',name:'portal_live_enabled'}),el('span',{},'Zezwól na płatne AI w portalu',el('small',{},'W instalacji lokalnej płatne wywołania są zablokowane.'))));
+  el('label',{class:'check'},el('input',{type:'checkbox',name:'portal_live_enabled'}),el('span',{},'Zezwól na płatne AI w portalu',el('small',{},'Wymaga klucza OpenAI i startu z opcją --ai.'))));
 
 let slaOffset=0;
 async function loadSla(){
