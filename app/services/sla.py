@@ -1,12 +1,12 @@
 """UTC elapsed-time SLAs, immutable per-ticket deadlines and idempotent escalation."""
 from datetime import timedelta
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, case, or_, select
 
 from app.desk_models import PortalCase, SlaClock, SlaPolicy, Team
 from app.desk_schemas import SettingsInput
 from app.models import TicketRecord
-from app.services.desk_support import audit, now, settings_record, touch, work_record
+from app.services.desk_support import audit, carry_recommendation, now, settings_record, touch, work_record
 
 DEFAULTS = {"high": (15, 240), "medium": (60, 480), "low": (240, 1440)}
 
@@ -46,6 +46,17 @@ def record_response(session, ticket, *, actor="local-consultant"):
     if clock and clock.first_response_at is None:
         clock.first_response_at = now()
         audit(session, "sla.first_response", ticket.id, actor=actor)
+
+
+def late():
+    """SQL condition: open work past its response or resolution deadline."""
+    return and_(TicketRecord.status != "resolved", or_(SlaClock.resolution_due < now(),
+        and_(SlaClock.first_response_at.is_(None), SlaClock.response_due < now())))
+
+
+def next_due():
+    """SQL value: the deadline that comes first, the response one until somebody replies."""
+    return case((SlaClock.first_response_at.is_(None), SlaClock.response_due), else_=SlaClock.resolution_due)
 
 
 def view(clock, ticket, *, at=None):
@@ -96,5 +107,7 @@ def escalate(session, ticket, reason, *, actor):
         l1 = next((team for team in session.scalars(select(Team).where(Team.active.is_(True)).order_by(Team.id))
                    if "service desk" in team.name.lower() or "l1" in team.name.lower()), None)
         work.team_id = l1.id if l1 else None
+    revision = ticket.revision
     touch(ticket)
+    carry_recommendation(session, ticket, revision)
     audit(session, "ticket.escalated", ticket.id, actor=actor, reason=reason[:2000])

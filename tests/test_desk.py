@@ -274,6 +274,23 @@ class DeskTests(unittest.TestCase):
         self.assertEqual((kpi["average_handling_minutes"], kpi["estimated_saved_minutes"], kpi["estimated_gross_savings_usd"]), (5, 15, 7.5))
         self.assertGreaterEqual(kpi["average_resolution_minutes"], 0)
 
+    def test_recommendation_survives_taking_the_ticket_and_expires_after_a_manual_correction(self):
+        self.settings(sla_enabled=True)
+        def prepared(title):
+            ticket = self.request("POST", "/tickets", {"title": title, "description": "VPN błąd połączenia"})[1]
+            row = self.request("POST", f"/desk/api/tickets/{ticket['id']}/analyses", dict(request_id=str(uuid4()), expected_revision=1, mock=True))[1]
+            return ticket["id"], row["id"]
+        body = dict(expected_revision=1, category="other", team_id=None, priority="medium", status="in_progress", escalated=False)
+        identity, analysis = prepared("VPN jeden")
+        self.assertEqual(self.request("PATCH", f"/desk/api/tickets/{identity}/work", body)[0], 200)
+        self.assertEqual(self.request("POST", f"/desk/api/analyses/{analysis}/review", dict(decision="accept", expected_revision=2))[0], 200)
+        identity, analysis = prepared("VPN dwa")
+        before = self.request("GET", f"/desk/api/tickets/{identity}")[1]["sla"]
+        self.assertEqual(self.request("PATCH", f"/desk/api/tickets/{identity}/work", dict(body, priority="high"))[0], 200)
+        after = self.request("GET", f"/desk/api/tickets/{identity}")[1]
+        self.assertEqual(after["analyses"][0]["review"], "stale")
+        self.assertLess(after["sla"]["resolution_due"], before["resolution_due"])
+
     def test_local_boundary_validation_and_secret_redaction(self):
         self.assertEqual(self.request("GET", "/desk", headers={"Host": "evil.example"})[0], 403)
         self.assertEqual(self.request("POST", "/tickets", {"title": "Injected", "description": "x"}, {"Origin": "https://evil.example"})[0], 403)

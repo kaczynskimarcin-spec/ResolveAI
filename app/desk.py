@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -14,13 +14,14 @@ from app.desk_schemas import AIRecommendation, AnalysisRequest, DocumentInput, D
 from app.models import TicketRecord
 from app.schemas import Ticket
 from app.services.desk_analysis import analysis_view, apply_recommendation, run_analysis, ticket_for_update
-from app.services.desk_support import audit, digest, index_document, now, retrieve, settings_record, sources_current, touch, work_record
+from app.services.desk_support import audit, carry_recommendation, digest, index_document, now, retrieve, settings_record, sources_current, touch, work_record
 from app.services.automation import FINAL, job_view
 from app.services import conversation, sla
 
 ASSETS = Path(__file__).resolve().parent / "static" / "desk"
 router = APIRouter(prefix="/desk", tags=["service-desk"])
 DB = Annotated[Session, Depends(get_session)]
+SOON = timedelta(minutes=30)
 
 
 @router.get("", include_in_schema=False)
@@ -191,16 +192,14 @@ def ticket_queue(session: DB, q: str = Query(default="", max_length=100), status
         query = query.where(TicketWork.team_id == team_id)
     if unassigned:
         query = query.where(TicketWork.team_id.is_(None))
-    # Same rule as the SLA report: open work past its response or resolution deadline.
-    late = and_(TicketRecord.status != "resolved", or_(SlaClock.resolution_due < now(),
-        and_(SlaClock.first_response_at.is_(None), SlaClock.response_due < now())))
+    late, due = sla.late(), sla.next_due()
     if overdue:
         query = query.where(late)
     if awaiting:
         query = query.where(waiting)
     order = {"newest": [TicketRecord.id.desc()], "oldest": [TicketRecord.id],
-        "urgent": [TicketRecord.status == "resolved", func.coalesce(late, False).desc(), waiting.desc(), func.coalesce(TicketWork.escalated, False).desc(),
-                   case({"high": 0, "medium": 1}, value=TicketRecord.priority, else_=2), SlaClock.resolution_due.asc().nulls_last(), TicketRecord.id]}[sort]
+        "urgent": [TicketRecord.status == "resolved", func.coalesce(late, False).desc(), func.coalesce(due < now() + SOON, False).desc(), waiting.desc(), func.coalesce(TicketWork.escalated, False).desc(),
+                   case({"high": 0, "medium": 1}, value=TicketRecord.priority, else_=2), due.asc().nulls_last(), TicketRecord.id]}[sort]
     count = session.scalar(select(func.count()).select_from(query.subquery()))
     rows = session.execute(query.order_by(*order).limit(limit).offset(offset)).all()
     ids = [row[0].id for row in rows]
@@ -239,6 +238,8 @@ def manual_work(ticket_id: int, payload: WorkUpdate, session: DB):
     if payload.escalated and not payload.escalation_reason.strip():
         raise HTTPException(422, "Podaj powód eskalacji.")
     work = work_record(session, ticket_id)
+    before = (work.team_id, work.categories or [work.category], work.supporting_team_ids or [], row.priority)
+    reclassified = before != (payload.team_id, payload.categories, payload.supporting_team_ids, payload.priority)
     work.team_id = payload.team_id
     work.category = payload.category
     work.categories = payload.categories
@@ -247,10 +248,12 @@ def manual_work(ticket_id: int, payload: WorkUpdate, session: DB):
     work.escalation_reason = payload.escalation_reason if payload.escalated else ""
     work.handling_minutes += payload.add_handling_minutes
     row.status, row.priority = payload.status, payload.priority
+    sla.retarget(session, row)
     from app.portal import operator_touch
     operator_touch(session, row)
     if payload.record_response: sla.record_response(session, row)
     touch(row)
+    carry_recommendation(session, row, payload.expected_revision, reclassified=reclassified)
     audit(session, "ticket.manual_update", ticket_id, note=payload.note, team_id=work.team_id,
           category=work.category, status=row.status, priority=row.priority, escalated=work.escalated,
           categories=work.categories, primary_team_id=work.team_id, supporting_team_ids=work.supporting_team_ids,
@@ -260,19 +263,30 @@ def manual_work(ticket_id: int, payload: WorkUpdate, session: DB):
 
 
 @router.post("/api/tickets/{ticket_id}/messages", status_code=201)
-def reply(ticket_id: int, payload: conversation.MessageInput, session: DB):
-    # Same lock order as the portal. The ticket revision stays, so a pending recommendation remains valid.
+def reply(ticket_id: int, payload: conversation.ReplyInput, session: DB):
+    # Same lock order as the portal.
     row = session.scalar(select(TicketRecord).where(TicketRecord.id == ticket_id).with_for_update())
     if row is None:
         raise HTTPException(404, "Ticket not found")
     case = session.scalar(select(PortalCase).where(PortalCase.ticket_id == ticket_id).with_for_update())
     if case is None:
         raise HTTPException(409, "To zgłoszenie nie pochodzi z portalu, więc nie ma odbiorcy odpowiedzi.")
+    thread = conversation.messages(session, ticket_id)
+    if payload.resolve and payload.seen_messages is not None and str(payload.request_id) not in {item.id for item in thread} and len(thread) != payload.seen_messages:
+        raise HTTPException(409, "Pracownik napisał w międzyczasie. Przeczytaj wiadomość, zanim zakończysz sprawę.")
     if conversation.post(session, row, payload, "consultant"):
         case.consultant_involved = True
         if case.state in {"open", "recommended"}:
             case.state = "escalated"
         sla.record_response(session, row)
+        status = "resolved" if payload.resolve else "in_progress" if row.status == "new" else row.status
+        if status != row.status:
+            # Replying takes the ticket; no separate click for its status.
+            revision, row.status = row.revision, status
+            if status == "resolved": case.state = "operator_resolved"
+            touch(row)
+            carry_recommendation(session, row, revision)
+            audit(session, "ticket.resolved_with_reply" if payload.resolve else "ticket.taken", ticket_id, status=status)
     session.commit()
     return dict(id=str(payload.request_id))
 
@@ -313,6 +327,7 @@ def review_analysis(analysis_id: str, payload: ReviewRequest, session: DB):
         if ticket.revision != row.ticket_revision or digest(ticket) != row.ticket_hash or config.revision != row.config_revision or not sources_current(session, row.sources):
             raise HTTPException(409, "Analiza jest nieaktualna. Wykonaj nową analizę.")
         apply_recommendation(session, ticket, AIRecommendation.model_validate(row.result))
+        sla.retarget(session, ticket)
         row.review = "accepted"
     else:
         row.review = "rejected"
@@ -349,6 +364,8 @@ def overview(session: DB):
     return dict(total_tickets=sum(counts.values()), status_counts=counts,
         environment=environment(),paid_approved=paid_enabled(),
         escalated=session.scalar(select(func.count()).select_from(TicketWork).join(TicketRecord).where(TicketWork.escalated.is_(True), TicketRecord.status != "resolved")),
+        awaiting=session.scalar(select(func.count()).select_from(TicketRecord).where(conversation.awaiting())),
+        overdue=session.scalar(select(func.count()).select_from(TicketRecord).join(SlaClock).where(sla.late())),
         unassigned=session.scalar(select(func.count()).select_from(TicketRecord).outerjoin(TicketWork).where(TicketWork.team_id.is_(None), TicketRecord.status != "resolved")),
         knowledge_documents=session.scalar(select(func.count()).select_from(KnowledgeDocument).where(KnowledgeDocument.active.is_(True))),
         analyzed_tickets=analyzed, auto_triaged_tickets=auto, automation_percent=round(100 * auto / analyzed, 1) if analyzed else None,

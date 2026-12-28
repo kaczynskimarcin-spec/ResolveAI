@@ -2,7 +2,7 @@
 from uuid import UUID
 
 from fastapi import HTTPException
-from pydantic import Field, field_validator
+from pydantic import Field, StrictBool, field_validator
 from sqlalchemy import and_, select
 
 from app.desk_models import TicketMessage
@@ -21,6 +21,12 @@ class MessageInput(StrictModel):
         if not value.strip():
             raise ValueError("Message cannot be blank")
         return value.strip()
+
+
+class ReplyInput(MessageInput):
+    """The reply is also the resolution when the consultant closes the ticket with it."""
+    resolve: StrictBool = False
+    seen_messages: int | None = Field(default=None, ge=0)
 
 
 def post(session, ticket, payload, author):

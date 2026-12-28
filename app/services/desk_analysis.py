@@ -13,7 +13,7 @@ from app.desk_models import Analysis, DeskSettings, Team
 from app.desk_schemas import AIRecommendation, SettingsInput
 from app.models import TicketRecord
 from app.services import sla
-from app.services.desk_support import audit, digest, redact, retrieve, settings_record, sources_current, touch, work_record
+from app.services.desk_support import audit, digest, redact, retrieve, self_service_candidate, settings_record, sources_current, touch, work_record
 from app.services.openai_pricing import estimate_cost_usd
 from app.services.openai_service import ENV_FILE, OpenAIServiceError, generate_response
 from app.services.mock_triage import recommend as mock_recommendation
@@ -144,7 +144,10 @@ def run_analysis(session, ticket_id, request, *, defer_routing=False, portal=Fal
         if request.mock:
             recommendation = mock_recommendation(ticket, teams, sources)
             if portal and sources:
+                draft = recommendation.proposed_response
                 recommendation.proposed_response = "[MOCK · materiały samoobsługi]\n\n" + "\n\n".join(source["excerpt"] for source in sources)[:5500]
+                # Only an employee who may use the procedure gets it; the desk gets a reply to edit.
+                if not self_service_candidate(recommendation, sources, threshold=settings.confidence_threshold): recommendation.proposed_response = draft
             metrics = {"model": "mock", "elapsed_ms": 0, "input_tokens": None, "output_tokens": None, "total_tokens": None}
         else:
             generation = generate_response(prompt, instructions=instructions, max_output_tokens=settings.max_output_tokens,

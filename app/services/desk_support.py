@@ -8,7 +8,7 @@ import unicodedata
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
-from app.desk_models import AuditEvent, DeskSettings, KnowledgeChunk, KnowledgeDocument, TicketWork
+from app.desk_models import Analysis, AuditEvent, DeskSettings, KnowledgeChunk, KnowledgeDocument, TicketWork
 from app.desk_schemas import SettingsInput
 
 
@@ -29,6 +29,17 @@ def touch(ticket):
     ticket.revision += 1
     ticket.updated_at = now()
     ticket.resolved_at = (ticket.resolved_at or now()) if ticket.status == "resolved" else None
+
+
+def carry_recommendation(session, ticket, previous_revision, *, reclassified=False):
+    """After touch(): a pending recommendation survives a status, SLA or escalation change.
+
+    When a person sets the category, team or priority, their decision wins and the recommendation expires.
+    """
+    for row in session.scalars(select(Analysis).where(Analysis.ticket_id == ticket.id, Analysis.status == "completed",
+            Analysis.review == "pending", Analysis.ticket_revision == previous_revision)):
+        if reclassified: row.review = "stale"
+        else: row.ticket_revision, row.ticket_hash = ticket.revision, digest(ticket)
 
 
 def digest(ticket):

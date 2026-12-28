@@ -105,7 +105,11 @@ class PortalSlaTests(unittest.TestCase):
         self.assertEqual(self.request("POST", desk + "/messages", dict(reply, body="Inna treść"))[0], 409)
         self.assertEqual(self.request("POST", desk + "/messages", dict(request_id=str(uuid4()), body="  "))[0], 422)
         after = self.request("GET", desk)[1]
-        self.assertEqual(after["ticket"]["revision"], revision)
+        self.assertEqual((after["ticket"]["status"], after["ticket"]["revision"]), ("in_progress", revision + 1), "Replying takes the ticket once")
+        row = after["analyses"][0]
+        self.assertEqual(row["review"], "pending")
+        self.assertEqual(self.request("POST", f"/desk/api/analyses/{row['id']}/review", dict(decision="reject", expected_revision=revision + 1))[0], 422)
+        self.assertEqual(self.request("POST", f"/desk/api/analyses/{row['id']}/review", dict(decision="accept", expected_revision=revision + 1))[0], 200)
         self.assertIsNotNone(after["sla"]["first_response_at"])
         seen = self.request("GET", mine, headers=self.cookie)[1]["messages"]
         self.assertEqual([(item["author"], item["body"]) for item in seen], [("consultant", reply["body"])])
@@ -137,6 +141,17 @@ class PortalSlaTests(unittest.TestCase):
         self.assertEqual(detail["analyses"][0]["review"], "auto_applied")
         failed = self.portal()[1]
         self.assertEqual(self.decision(failed, "escalate")[1]["team"], network[0]["name"])
+
+    def test_reply_can_close_the_case_but_never_over_an_unread_message(self):
+        case = self.portal("Podejrzane MFA VPN")[1]
+        desk, mine = f"/desk/api/tickets/{case['ticket_id']}", f"/portal/api/cases/{case['id']}"
+        self.request("POST", mine + "/messages", dict(request_id=str(uuid4()), body="Jeszcze jedno"), self.cookie)
+        final = dict(request_id=str(uuid4()), body="Konto zabezpieczone.", resolve=True, seen_messages=0)
+        self.assertEqual(self.request("POST", desk + "/messages", final)[0], 409)
+        self.assertEqual(self.request("GET", desk)[1]["ticket"]["status"], "new")
+        for _ in range(2): self.assertEqual(self.request("POST", desk + "/messages", dict(final, seen_messages=1))[0], 201)
+        seen = self.request("GET", mine, headers=self.cookie)[1]
+        self.assertEqual((seen["state"], seen["ticket_status"], seen["messages"][-1]["body"], len(seen["messages"])), ("operator_resolved", "resolved", final["body"], 2))
 
     def test_confirmed_case_reopened_by_message_leaves_self_service_kpi(self):
         case = self.portal()[1]

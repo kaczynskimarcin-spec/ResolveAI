@@ -107,7 +107,13 @@ class AIRecommendation(RoutingFields):
 class ReviewRequest(StrictModel):
     decision: Literal["accept", "reject"]
     expected_revision: StrictInt = Field(ge=1)
-    note: str = Field(min_length=1, max_length=2000)
+    note: str = Field(default="", max_length=2000)
+
+    @model_validator(mode="after")
+    def rejection_explained(self):
+        if self.decision == "reject" and not self.note.strip():
+            raise ValueError("Explain the rejection")
+        return self
 
 
 class WorkUpdate(RoutingFields):
@@ -117,5 +123,5 @@ class WorkUpdate(RoutingFields):
     escalated: StrictBool
     escalation_reason: str = Field(default="", max_length=2000)
     add_handling_minutes: float = Field(default=0, ge=0, le=480)
-    note: str = Field(min_length=1, max_length=2000)
+    note: str = Field(default="", max_length=2000)
     record_response: StrictBool = False

@@ -4,6 +4,21 @@ import re
 from app.desk_schemas import AIRecommendation
 
 
+def draft(sources, category):
+    """A reply a consultant can send: checks quoted from the best matching article, or an honest acknowledgement."""
+    # Word overlap alone may match another problem, so the article must name the same category.
+    excerpt = next((source["excerpt"] for source in sources if re.search(rf"\b{category}\b", source["excerpt"].split("\n")[0])), "")
+    block = re.search(r"^Kroki pracownika:\s*\n(.*?)^Weryfikacja:\s*(.+?)$", excerpt, re.M | re.S)
+    steps = re.findall(r"^\d+\.\s+(.+)$", block[1], re.M) if block else []
+    if not steps:
+        line = re.search(r"^Bezpieczn[^:\n]*:\s*(1\. .+)$", excerpt, re.M)
+        steps = [step.strip() for step in re.split(r"(?:^|\s)\d\.\s", line[1]) if step.strip()] if line else []
+    if not steps:
+        return "Dzień dobry,\n\nsprawdzamy to zgłoszenie. Proszę dopisać dokładny komunikat błędu i od kiedy występuje problem."
+    return ("Dzień dobry,\n\nzajmujemy się zgłoszeniem. W tym czasie proszę o pomoc:\n" + "\n".join(f"{number}. {step}" for number, step in enumerate(steps, 1))
+            + "\n\nProszę odpisać, co się udało ustalić. Prosimy nie podawać haseł ani kodów.")
+
+
 def recommend(ticket, teams, sources):
     text = (ticket.title + " " + ticket.description).lower()
     patterns = [
@@ -24,8 +39,8 @@ def recommend(ticket, teams, sources):
     human = bool(set(categories) & {"security", "access"}) or primary is None or not sources or categories == ["other"]
     priority = "high" if categories[0] == "security" or re.search(r"cał[ey] (oddział|dział)|brak obejścia|zatrzyman|120|35 osób|45 osób", text) else "medium"
     return AIRecommendation(categories=categories, primary_team_id=primary, supporting_team_ids=support,
-        priority=priority, summary="[MOCK] Symulacja wielokategorialnego triage zgłoszenia.",
-        proposed_response="[MOCK] Zgłoszenie zostało sklasyfikowane do demonstracji workflow. Konsultant weryfikuje dalsze działania.",
+        priority=priority, summary="Klasyfikacja na podstawie treści zgłoszenia",
+        proposed_response=draft(sources, categories[0]),
         confidence=.95 if sources and primary else .4, requires_human=human,
-        reason="[MOCK] Reguły słów kluczowych, bez analizy modelu i bez gwarancji trafności.",
+        reason="Symulacja: reguły słów kluczowych zamiast modelu, bez gwarancji trafności.",
         citations=[source["chunk_id"] for source in sources])
