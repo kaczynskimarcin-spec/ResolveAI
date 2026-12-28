@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {browserScenario,until} from './browser_harness.mjs';
 
-await browserScenario('tests/pilot_browser_server.py',async({evaluate,ready,navigate,cdp,requests,screenshot})=>{
+await browserScenario('pilot',async({evaluate,ready,navigate,cdp,requests,screenshot})=>{
   const password='Isolated test password 2026';
   const click=async selector=>{await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);await ready();};
   const waitDesk=()=>until(()=>evaluate("location.pathname==='/desk'&&typeof state!=='undefined'&&!state.busy&&document.querySelectorAll('.metric').length===4"),'authenticated desk');

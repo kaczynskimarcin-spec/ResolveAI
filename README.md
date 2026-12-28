@@ -417,6 +417,7 @@ node tests/desk_browser.mjs
 node tests/itsm_browser.mjs
 node tests/ux_browser.mjs
 node tests/experiments_browser.mjs
+node tests/pilot_browser.mjs
 ```
 
 Można ustawić `PLAYGROUND_BROWSER` na ścieżkę do Chromium. Test uruchamia
@@ -551,21 +552,8 @@ Zachowanie SDK opisuje [oficjalna dokumentacja OpenAI](https://developers.openai
 
 Standardowy zestaw testów obejmuje mocki sukcesu, timeoutu, błędów połączenia,
 HTTP 400/401/403/429/500/503, brakującej konfiguracji i odpowiedzi nieukończonych.
-Nie wykonuje płatnych wywołań API. Test rzeczywisty wymaga jawnego włączenia:
-
-```powershell
-$env:RUN_OPENAI_LIVE_TEST = '1'
-try {
-    .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_openai_service_live.py -v
-} finally {
-    Remove-Item Env:\RUN_OPENAI_LIVE_TEST
-}
-```
-
-Test rzeczywisty wykonuje jedno małe zapytanie „Reply with the single word OK.”,
-bez danych zgłoszeń, z limitem 256 tokenów i bez automatycznych ponowień.
-Jest rozliczany przez OpenAI według użytego modelu. Jest alternatywą dla
-`scripts.check_openai` — każde osobne uruchomienie wysyła osobne zapytanie.
+Nie wykonuje płatnych wywołań API.
+Rzeczywiste połączenie sprawdza wyłącznie ręczne `scripts.check_openai`.
 
 ### Ochrona klucza przed commitem
 
@@ -603,7 +591,6 @@ Nie umieszczaj klucza w kodzie, README, testach ani w argumentach poleceń.
 - `app/services/openai_pricing.py`: zweryfikowane stawki i szacowanie kosztu z cache.
 - `tests/test_playground.py`, `tests/playground_browser.mjs`: testy API i przeglądarki bez opłat.
 - `tests/test_openai_service.py`: testy serwisu z mockami, bez dostępu do API.
-- `tests/test_openai_service_live.py`: ręcznie włączany test jednego rzeczywistego zapytania.
 - `scripts/check_openai.py`: jedno rzeczywiste sprawdzenie połączenia z bezpiecznym wynikiem.
 - `tests/test_check_openai.py`: testy polecenia diagnostycznego z mockami.
 - `scripts/check_secrets.py`, `.githooks/`: kontrola sekretów przed lokalnym commitem.

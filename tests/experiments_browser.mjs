@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {browserScenario,until} from './browser_harness.mjs';
 
-await browserScenario('tests/itsm_browser_server.py',async({origin,evaluate,navigate,requests,screenshot})=>{
+await browserScenario('demo',async({origin,evaluate,navigate,requests,screenshot})=>{
   await navigate('/desk');
   await until(()=>evaluate("document.querySelectorAll('.metric').length===4 && !state.busy"),'desk');
   await evaluate("document.querySelector('[data-view=settings]').click()");

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {browserScenario,until} from './browser_harness.mjs';
 
-await browserScenario('tests/itsm_browser_server.py',async({origin,evaluate,ready,navigate,cdp,requests,screenshot})=>{
+await browserScenario('demo',async({origin,evaluate,ready,navigate,cdp,requests,screenshot})=>{
  const call=async(path,method='GET',body)=>{const result=await fetch(origin+path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});assert.ok(result.ok,`${method} ${path}: ${result.status}`);return result.json();};
  const list=await call('/desk/api/knowledge');const entry=list.items.find(item=>item.title.includes('KB05'));
  const article=await call('/desk/api/knowledge/'+entry.id);

@@ -40,18 +40,18 @@ nie wykonano go w tym etapie, aby zachować rzeczywiste dane bez zmian.
 1. **Kontekst biznesowy.** W konsoli pokaż oznaczenie fikcyjnych danych, kolejkę,
    główny zespół i wsparcie. Wyjaśnij różnicę między routingiem a rozwiązaniem sprawy.
 2. **Samoobsługa.** W portalu wpisz „VPN timeout” i „VPN nie łączy, zwykły Internet
-   działa”. Kliknij „Znajdź pomoc”. Pokaż zatwierdzone materiały oraz oznaczenie mocka.
-   Wybierz „Problem rozwiązany — potwierdzam”. Nie jest potrzebny konsultant.
+   działa”. Kliknij „Wyślij i znajdź pomoc”. Pokaż zatwierdzone materiały oraz oznaczenie mocka.
+   Wybierz „Działa — problem rozwiązany”. Nie jest potrzebny konsultant.
 3. **Bezpieczna eskalacja.** Zgłoś „Podejrzane MFA i problem VPN”. Portal skieruje
    sprawę do konsultanta zamiast proponować zmiany dostępu. Dla zwykłego problemu
-   pokaż też możliwość „Nadal potrzebuję pomocy”.
+   pokaż też możliwość „Nie pomogło — przekaż konsultantowi”.
 4. **Automatyzacja L1.** W konsoli utwórz „VPN i monitor”, opis „VPN timeout,
    monitor stacji dokującej nie działa”. Nie klikaj analizy. Po zwykle 10–20 sekundach
    pokaż wynik n8n: wiele kategorii, główny zespół sieci i wsparcie Workplace.
 5. **Kontrola konsultanta.** Otwórz szczegóły. W „Rekomendacjach” pokaż źródła
    i koszty, w „Historii” decyzje. W „Obsłudze” skoryguj przydział z notatką, zaznacz pierwszą odpowiedź,
    dodaj czas pracy. Korekta nie zostanie nadpisana starym wynikiem AI.
-6. **SLA.** W **Obsługa zgłoszeń → Terminy SLA** rozwiń politykę reakcji/rozwiązania
+6. **SLA.** W **Zgłoszenia → Terminy SLA** rozwiń czasy reakcji/rozwiązania
    i pokaż fikcyjne zgłoszenie `[DEMO SLA]`.
    Jego daty celowo leżą sześć godzin wstecz. n8n zapisuje naruszenia i eskalację
    jednokrotnie. Zmiana polityki nie przesuwa jego terminów.
@@ -59,7 +59,7 @@ nie wykonano go w tym etapie, aby zachować rzeczywiste dane bez zmian.
    na 50 przypadkach. Pokaż błędy priorytetów i pominięte eskalacje. Nie obiecuj,
    że symulator embeddingów poprawia wyniki; tekst pozostaje domyślny.
 8. **Wartość i uczciwe KPI.** W „Raportach” pokaż potwierdzenia pracownika, odrębną
-   kolumnę mock, zgodność SLA i koszty. Scenariusz oszczędności zależy od czasu bazowego
+   kolumnę „Symulacja”, zgodność SLA i koszty. Scenariusz oszczędności zależy od czasu bazowego
    i stawki. To demonstracja pomiaru, nie dowód realnych oszczędności firmy.
 
 Portal pokazuje do 50 ostatnich spraw danej sesji. Cookie jest HttpOnly i nie jest

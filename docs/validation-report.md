@@ -145,8 +145,8 @@ z benchmarku. Te liczby nie opisują OpenAI ani rzeczywistej firmy.
 Wniosek: nie ma podstaw do zmiany domyślnego wyszukiwania na symulator hybrydowy.
 Niska trafność priorytetu i pominięcia wymaganych konsultacji pokazują potrzebę
 niezależnej ewaluacji i kontroli człowieka, a nie gotowość do autonomicznego rozwiązywania.
-Pełne metryki i błędy przypadków:
-[tekst](../demo/reports/baseline-text.json), [hybryda](../demo/reports/baseline-hybrid-demo.json).
+Pełne metryki i błędy przypadków wygenerujesz lokalnie poleceniem `scripts.evaluate_ai`
+([instrukcja](demo-scenario.md#samodzielna-weryfikacja)); raporty nie są przechowywane w repozytorium.
 
 Wzorzec v1 zawiera jedną główną kategorię/zespół, nie pełne etykiety multilabel.
 F1 zestawu kategorii jest więc wyłącznie diagnostyczne. Zespoły wspierające nie mają

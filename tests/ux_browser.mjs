@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {browserScenario,until} from './browser_harness.mjs';
 
-await browserScenario('tests/desk_browser_server.py',async({origin,evaluate,ready,navigate,cdp,requests,screenshot})=>{
+await browserScenario('desk',async({origin,evaluate,ready,navigate,cdp,requests,screenshot})=>{
   const call=async(path,method='GET',body)=>{
     const response=await fetch(origin+path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
     assert.ok(response.ok,`${method} ${path}: ${response.status}`);

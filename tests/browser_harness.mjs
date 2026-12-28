@@ -16,7 +16,7 @@ export async function browserScenario(fixture,run){
  const profile=await mkdtemp(path.join(os.tmpdir(),'resolveai-itsm-browser-'));
  let server,chrome,socket,cdp,output='',errors='';
  try{
-  server=spawn(python,['-u',fixture],{cwd:root,windowsHide:true,stdio:['pipe','pipe','pipe']});
+  server=spawn(python,['-u','tests/browser_server.py',fixture],{cwd:root,windowsHide:true,stdio:['pipe','pipe','pipe']});
   server.stdout.on('data',data=>{output+=data;});server.stderr.on('data',data=>{errors+=data;});
   let origin;
   await until(()=>{for(const line of output.split('\n'))try{origin=JSON.parse(line).url;if(origin)return true;}catch{}if(server.exitCode!==null)throw Error('Fixture stopped');return false;},'fixture');
@@ -29,7 +29,7 @@ export async function browserScenario(fixture,run){
   let sequence=0;const pending=new Map(),exceptions=[],requests=[];
   cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++sequence;const timer=setTimeout(()=>{pending.delete(id);reject(Error('Browser command timed out: '+method));},60000);timer.unref();pending.set(id,{resolve,reject,timer});socket.send(JSON.stringify({id,method,params}));});
   socket.onclose=()=>{for(const callback of pending.values()){clearTimeout(callback.timer);callback.reject(Error('Browser connection closed'));}pending.clear();};
-  socket.onmessage=event=>{const message=JSON.parse(event.data);if(message.id){const callback=pending.get(message.id);if(!callback)return;pending.delete(message.id);clearTimeout(callback.timer);message.error?callback.reject(Error(message.error.message)):callback.resolve(message.result);}if(message.method==='Runtime.exceptionThrown')exceptions.push(message.params.exceptionDetails.text);if(message.method==='Network.requestWillBeSent')requests.push({method:message.params.request.method,url:message.params.request.url});};
+  socket.onmessage=event=>{const message=JSON.parse(event.data);if(message.id){const callback=pending.get(message.id);if(!callback)return;pending.delete(message.id);clearTimeout(callback.timer);message.error?callback.reject(Error(message.error.message)):callback.resolve(message.result);}if(message.method==='Runtime.exceptionThrown')exceptions.push(message.params.exceptionDetails.text);if(message.method==='Network.requestWillBeSent')requests.push({method:message.params.request.method,url:message.params.request.url,body:message.params.request.postData});};
   const evaluate=async expression=>{const response=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(response.exceptionDetails)throw Error(response.exceptionDetails.text);return response.result.value;};
   socket.addEventListener('message',event=>{
     const message=JSON.parse(event.data);

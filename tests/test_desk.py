@@ -112,7 +112,7 @@ class DeskTests(unittest.TestCase):
         return self.request("POST", f"/desk/api/analyses/{analysis['id']}/review", {"decision": decision, "expected_revision": revision, "note": "Zweryfikowano ręcznie"})
 
     def test_dashboard_mock_is_free_idempotent_and_preserves_contract(self):
-        for path in ("/desk", "/desk/assets/desk.js", "/desk/assets/desk.css", "/desk/assets/layout.css"):
+        for path in ("/desk", "/desk/assets/desk.js", "/desk/assets/desk.css"):
             self.assertEqual(self.request("GET", path)[0], 200)
         key = str(uuid4()); status, analysis = self.analyze(key=key)
         self.assertEqual((status, analysis["status"], analysis["cost_usd"]), (200, "completed", 0))
