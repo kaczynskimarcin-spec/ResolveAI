@@ -1,6 +1,6 @@
 # Przewodnik po ResolveAI
 
-Uruchomienie: [README](../README.md#uruchomienie). `scripts.start` pozostaje otwarte w terminalu, zatrzymuje je Ctrl+C.
+Uruchomienie: [Instrukcja](guide-pl.md#uruchomienie). `scripts.start` pozostaje otwarte w terminalu, zatrzymuje je Ctrl+C.
 Nie wykonuj `docker compose down -v`: usunęłoby wolumeny z danymi.
 
 - Pracownik: **http://127.0.0.1:8001/portal**
