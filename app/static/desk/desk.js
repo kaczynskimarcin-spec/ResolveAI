@@ -21,8 +21,8 @@ function discardChanges(scope=document,ignore=[]) {
   dirty.forEach(form=>formBaselines.delete(form));return true;
 }
 window.addEventListener('beforeunload',event=>{if(Array.from(document.querySelectorAll('form[data-unsaved]')).some(isDirty)){event.preventDefault();event.returnValue='';}});
-const labels = { new: "Nowe", in_progress: "W obsłudze", resolved: "Rozwiązane", low: "Niski", medium: "Średni", high: "Wysoki", access: "Dostęp i uprawnienia", network: "Sieć", hardware: "Sprzęt", software: "Oprogramowanie", security: "Bezpieczeństwo", other: "Inne", pending: "Do oceny", accepted: "Przyjęta", rejected: "Odrzucona", auto_applied: "Klasyfikacja automatyczna", stale: "Nieaktualna", unavailable: "Brak wyniku", running: "W toku", failed: "Błąd", completed: "Gotowa", MOCK: "Symulacja", OPENAI: "OpenAI" };
-const format = (value, digits = 1) => value == null ? "—" : Number(value).toLocaleString("pl-PL", { maximumFractionDigits: digits });
+const labels = { new: "Nowe", in_progress: "W obsłudze", resolved: "Rozwiązane", low: "Niski", medium: "Średni", high: "Wysoki", access: "Dostęp i uprawnienia", network: "Sieć", hardware: "Sprzęt", software: "Oprogramowanie", security: "Bezpieczeństwo", other: "Inne", pending: "Do oceny", accepted: "Przyjęta", rejected: "Odrzucona", auto_applied: "Klasyfikacja automatyczna", stale: "Nieaktualna", unavailable: "Brak wyniku", running: "W toku", failed: "Błąd", completed: "Gotowa", MOCK: "Reguły lokalne", OPENAI: "OpenAI" };
+const format = (value, digits = 1) => value == null ? "-" : Number(value).toLocaleString("pl-PL", { maximumFractionDigits: digits });
 const usd = value => value == null ? "Brak wyceny" : `${format(value, 6)} USD`;
 const date = value => value ? new Date(value).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" }) : "Brak danych historycznych";
 function el(tag, attrs = {}, ...children) {
@@ -162,7 +162,7 @@ async function loadOverview(background=false) {
   if (data.environment !== "pilot") { $("budget-progress").hidden = !data.live_enabled; $("budget-hint").hidden = !data.live_enabled; }
   $("operating-state").replaceChildren(el("div", { class: "state-row" }, "Płatne analizy", badge(data.live_enabled ? "Włączone" : "Wyłączone", data.live_enabled ? "blue" : "neutral")), el("div", { class: "state-row" }, "Przydział zespołów", badge(data.auto_route ? "Automatyczny" : "Decyzja konsultanta")), el("div", { class: "state-row" }, "Potwierdzenie rozwiązania", badge("Pracownik lub konsultant")));
   $("kpi-notes").textContent = data.notes;if(data.environment==="pilot")await renderOperationalOverview(data,epoch);
-  $("operating-state").append(el("div", { class: "state-row" }, "Analiza nowych zgłoszeń", badge(data.automation_enabled ? (data.automation_mock ? "Automatycznie · symulacja" : "Automatycznie · OpenAI") : "Wyłączone", data.automation_enabled ? "blue" : "neutral")), el("div", { class: "state-row" }, "Zadania oczekujące / w toku", badge(String(data.automation_pending || 0))));
+  $("operating-state").append(el("div", { class: "state-row" }, "Analiza nowych zgłoszeń", badge(data.automation_enabled ? (data.automation_mock ? "Automatycznie · reguły lokalne" : "Automatycznie · OpenAI") : "Wyłączone", data.automation_enabled ? "blue" : "neutral")), el("div", { class: "state-row" }, "Zadania oczekujące / w toku", badge(String(data.automation_pending || 0))));
 }
 $("overview-queue").onclick = () => operate(() => openQueue());
 $("overview-refresh").onclick = () => operate(loadOverview);
@@ -191,7 +191,7 @@ function ticketTable(container, items, empty) {
       badge(ticket.status, ticket.status === "resolved" ? "good" : ticket.status === "new" ? "blue" : "neutral"),
       ticket.priority === "high" ? badge("high", "bad") : labels[ticket.priority],
       ticket.team_id == null ? el("span", { class: "muted" }, "Nieprzypisane") : teamName(ticket.team_id),
-      ...(withSla ? [dueBadge(ticket, ticket.sla) || "—"] : []),
+      ...(withSla ? [dueBadge(ticket, ticket.sla) || "-"] : []),
     ];
   }), empty, index => openTicket(items[index].id));
 }
@@ -209,7 +209,7 @@ async function loadTickets(background=false) {
   team.replaceChildren(el("option", { value: "" }, "Wszystkie"), ...state.teams.map(item => el("option", { value: String(item.id) }, item.name)));
   team.value=chosen;if(team.selectedIndex<0)team.value="";
   ticketTable("ticket-table", data.items, "Brak zgłoszeń dla tych filtrów. Wyczyść filtry lub dodaj nowe zgłoszenie.");
-  $("ticket-count").textContent = `${Math.min(state.ticketOffset + 1, data.total)}–${Math.min(state.ticketOffset + 30, data.total)} z ${data.total}`;
+  $("ticket-count").textContent = `${Math.min(state.ticketOffset + 1, data.total)}-${Math.min(state.ticketOffset + 30, data.total)} z ${data.total}`;
   $("tickets-prev").hidden = state.ticketOffset === 0; $("tickets-next").hidden = state.ticketOffset + 30 >= data.total;
 }
 function readTicketFilters(){
@@ -248,7 +248,7 @@ async function openTicket(id, background = false) {
   $("detail-id").textContent = `Zgłoszenie #${id}`;
   $("detail-title").textContent = ticket.title;
   const panel = $("detail-content");
-  const mode = selectField("mode", "Tryb analizy", window.resolveai?.environment==="pilot"?[["openai","Rekomendacja AI"]]:[["mock", "Symulacja · bez opłat"], ["openai", "OpenAI · płatne wywołanie"]], window.resolveai?.environment==="pilot"?"openai":"mock");
+  const mode = selectField("mode", "Tryb analizy", window.resolveai?.environment==="pilot"?[["openai","Rekomendacja AI"]]:[["mock", "Reguły lokalne · bez opłat"], ["openai", "OpenAI · płatne wywołanie"]], window.resolveai?.environment==="pilot"?"openai":"mock");
   const generate = action("Analizuj zgłoszenie", async () => {
     if(!discardChanges(panel))return;
     const mock = mode.querySelector("select").value === "mock";
@@ -278,7 +278,7 @@ async function openTicket(id, background = false) {
     $(button).hidden=position<0;$(button).disabled=target===undefined;$(button).dataset.locked=String(target===undefined);
     $(button).onclick=()=>operate(async()=>{if(!discardChanges(panel))return;await openTicket(target);$("ticket-dialog").scrollTop=0;});
   }
-  if (jobs.length) panel.append(el("section", { class: "detail-section" }, el("h3", {}, "Kolejka automatyzacji"), jobs.map(job => el("div", { class: "audit-entry" }, badge(job.status), ` ${job.mock ? "MOCK" : "OPENAI"} · próby odbioru: ${job.attempts}`, job.error ? el("p", {}, job.error) : null))));
+  if (jobs.length) panel.append(el("section", { class: "detail-section" }, el("h3", {}, "Kolejka automatyzacji"), jobs.map(job => el("div", { class: "audit-entry" }, badge(job.status), ` ${job.mock ? "Reguły lokalne" : "OpenAI"} · próby odbioru: ${job.attempts}`, job.error ? el("p", {}, job.error) : null))));
   const analyses = el("section", { class: "detail-section" }, el("h3", {}, "Analizy i decyzje"));
   if (!data.analyses.length) analyses.append(el("p", { class: "hint" }, "Brak analiz. Zgłoszenie możesz obsłużyć ręcznie poniżej."));
   for (const analysis of data.analyses) analyses.append(analysisCard(analysis, ticket));
@@ -320,7 +320,7 @@ function organizeTicketDetail(panel){
   if(waiting)analyses.append(panel.querySelector('.mode-box')); // Decide first; another analysis is secondary.
   if(waiting)Array.from(tabs.children).find(button=>button.textContent==='Rekomendacje').dataset.count=waiting;
   // Keep the summary short; operational history is readable, payloads are technical-only.
-  const actions={ 'ticket.manual_update':'Obsługa zgłoszenia','analysis.requested':'Rozpoczęto analizę','analysis.completed':'Zakończono analizę','analysis.reviewed':'Oceniono rekomendację','analysis.accepted':'Zatwierdzono rekomendację','analysis.rejected':'Odrzucono rekomendację','ticket.escalated':'Eskalacja do konsultanta','portal.confirmed':'Pracownik potwierdził rozwiązanie','automation.routed':'Automatycznie przydzielono zespół','message.consultant':'Wysłano odpowiedź do pracownika','message.employee':'Wiadomość od pracownika','portal.reopened':'Sprawa otwarta ponownie','portal.submitted':'Zgłoszenie z portalu','portal.escalated':'Przekazano konsultantowi','ticket.created':'Utworzono zgłoszenie','ticket.updated':'Zmieniono zgłoszenie','sla.started':'Uruchomiono terminy SLA','sla.first_response':'Pierwsza odpowiedź','sla.breached':'Przekroczono termin SLA','sla.retargeted':'Dopasowano terminy do priorytetu','ticket.auto_triaged':'Automatycznie ustalono kategorię, priorytet i zespół','ticket.taken':'Podjęto obsługę','ticket.resolved_with_reply':'Zakończono odpowiedzią','automation.enqueued':'Dodano do automatycznej analizy','automation.claimed':'Rozpoczęto automatyczną obsługę','automation.escalated':'Automat przekazał sprawę konsultantowi' };
+  const actions={ 'ticket.manual_update':'Obsługa zgłoszenia','analysis.requested':'Rozpoczęto analizę','analysis.completed':'Zakończono analizę','analysis.reviewed':'Oceniono rekomendację','analysis.accepted':'Zatwierdzono rekomendację','analysis.rejected':'Odrzucono rekomendację','ticket.escalated':'Eskalacja do konsultanta','portal.confirmed':'Pracownik potwierdził rozwiązanie','automation.routed':'Automatycznie przydzielono zespół','message.consultant':'Wysłano odpowiedź do pracownika','message.employee':'Wiadomość od pracownika','portal.reopened':'Sprawa otwarta ponownie','portal.submitted':'Zgłoszenie z portalu','portal.escalated':'Przekazano konsultantowi','ticket.created':'Utworzono zgłoszenie','ticket.imported':'Wczytano zgłoszenie','ticket.updated':'Zmieniono zgłoszenie','sla.started':'Uruchomiono terminy SLA','sla.first_response':'Pierwsza odpowiedź','sla.breached':'Przekroczono termin SLA','sla.retargeted':'Dopasowano terminy do priorytetu','ticket.auto_triaged':'Automatycznie ustalono kategorię, priorytet i zespół','ticket.taken':'Podjęto obsługę','ticket.resolved_with_reply':'Zakończono odpowiedzią','automation.enqueued':'Dodano do automatycznej analizy','automation.claimed':'Rozpoczęto automatyczną obsługę','automation.escalated':'Automat przekazał sprawę konsultantowi' };
   history?.querySelectorAll('.audit-entry').forEach(entry=>{const code=entry.querySelector('strong');const detail=entry.querySelector('p');if(code){const key=code.textContent;code.textContent=actions[key]||key.replaceAll('.',' · ').replaceAll('_',' ');code.dataset.event=key;}if(detail){let value;try{value=JSON.parse(detail.textContent);}catch{}detail.textContent=value?.note||value?.reason||'';if(value)entry.append(el('details',{class:'technical-only'},el('summary',{},'Dane techniczne'),el('pre',{},JSON.stringify(value,null,2))));}});
   panel.querySelector('.mode-box .hint').textContent=state.detailPolling?'Analiza jest wykonywana automatycznie. Wynik pojawi się po zakończeniu.':'Rekomendacja jest szkicem. Konsultant zatwierdza klasyfikację i decyduje o obsłudze.';
   for(const section of sections){if(section.querySelector('h3')?.textContent==='Kolejka automatyzacji')section.classList.add('technical-only');}
@@ -333,7 +333,7 @@ function analysisCard(analysis, ticket) {
   if (analysis.error) card.append(el("p", { class: "hint" }, analysis.error));
   if (analysis.status === "running") card.append(el("p", { class: "hint" }, "W toku lub przerwane przez restart. Nie ponawiaj z nowym identyfikatorem, zanim nie zweryfikujesz rozliczenia. Rezerwacja nadal chroni budżet."));
   if (result) {
-    card.append(el("h3", {}, result.summary), el("div", { class: "analysis-meta" }, ...(result.categories || [result.category]).map(category => badge(labels[category], "blue")), badge(result.priority), badge(`Główny: ${teamName(result.primary_team_id ?? result.team_id)}`), ...(result.supporting_team_ids || []).map(id => badge(`Wsparcie: ${teamName(id)}`)), badge(`Pewność: ${format(result.confidence * 100)}%`), result.requires_human ? badge("Wymaga konsultanta", "warn") : null), el("p", {}, result.reason), el("h3", {}, "Propozycja odpowiedzi · szkic"), el("div", { class: "answer" }, result.proposed_response || "Brak propozycji."), result.proposed_response ? el("button", { type: "button", class: "secondary copy-answer", onclick: async event => { const button = event.target; try { await navigator.clipboard.writeText(result.proposed_response); button.textContent = "Skopiowano ✓"; } catch { button.textContent = "Nie udało się skopiować — zaznacz tekst ręcznie"; } setTimeout(() => { button.textContent = "Kopiuj odpowiedź"; }, 2500); } }, "Kopiuj odpowiedź") : null);
+    card.append(el("h3", {}, result.summary), el("div", { class: "analysis-meta" }, ...(result.categories || [result.category]).map(category => badge(labels[category], "blue")), badge(result.priority), badge(`Główny: ${teamName(result.primary_team_id ?? result.team_id)}`), ...(result.supporting_team_ids || []).map(id => badge(`Wsparcie: ${teamName(id)}`)), badge(`Pewność: ${format(result.confidence * 100)}%`), result.requires_human ? badge("Wymaga konsultanta", "warn") : null), el("p", {}, result.reason), el("h3", {}, "Propozycja odpowiedzi · szkic"), el("div", { class: "answer" }, result.proposed_response || "Brak propozycji."), result.proposed_response ? el("button", { type: "button", class: "secondary copy-answer", onclick: async event => { const button = event.target; try { await navigator.clipboard.writeText(result.proposed_response); button.textContent = "Skopiowano ✓"; } catch { button.textContent = "Nie udało się skopiować - zaznacz tekst ręcznie"; } setTimeout(() => { button.textContent = "Kopiuj odpowiedź"; }, 2500); } }, "Kopiuj odpowiedź") : null);
     if (result.proposed_response && ticket.status !== "resolved") card.lastElementChild.after(el("button", { type: "button", class: "secondary use-answer", onclick: () => useAnswer(result.proposed_response) }, "Użyj w rozmowie"));
     card.append(el("h3", { class: "detail-section" }, "Źródła"));
     if (!analysis.sources.length) card.append(el("p", { class: "hint" }, "Brak pasujących źródeł. Zweryfikuj diagnozę i uzupełnij bazę wiedzy."));
@@ -341,13 +341,13 @@ function analysisCard(analysis, ticket) {
     if (analysis.review === "pending") {
       const note = el("textarea", { name:'review_note', rows: 2, maxLength: 2000, placeholder: "Wymagany tylko przy odrzuceniu" });
       const review = decision => async () => { if (decision === "reject" && !note.value.trim()) { notice("Napisz krótko, co się nie zgadza.",true); note.focus(); return; } if (!note.reportValidity() || !discardChanges($("detail-content"),[reviewForm])) return; await api(`/desk/api/analyses/${analysis.id}/review`, "POST", { decision, expected_revision: ticket.revision, note: note.value }); await openTicket(ticket.id); notice("Decyzja zapisana w historii."); };
-      const reviewForm=el('form',{class:'review-form'},el("label", { class: "review-note" }, "Komentarz do decyzji", note),el('div',{class:'actions'},el('button',{class:'primary'},analysis.mock?'Zastosuj symulowaną klasyfikację':'Zatwierdź klasyfikację i przydział'),action('Odrzuć rekomendację',review('reject'),'danger')));
+      const reviewForm=el('form',{class:'review-form'},el("label", { class: "review-note" }, "Komentarz do decyzji", note),el('div',{class:'actions'},el('button',{class:'primary'},'Zatwierdź klasyfikację i przydział'),action('Odrzuć rekomendację',review('reject'),'danger')));
       reviewForm.onsubmit=event=>{event.preventDefault();operate(review('accept'));};
       card.append(reviewForm,el("p", { class: "hint" }, "Zatwierdzenie zmienia klasyfikację i przydział. Nie zamyka zgłoszenia ani nie wysyła odpowiedzi."));
     }
   }
   const metrics = analysis.metrics || {};
-  const usage = miniMetrics( `Model: ${metrics.model || "—"}`, `Czas AI: ${metrics.elapsed_ms == null ? "—" : format(metrics.elapsed_ms / 1000, 2) + " s"}`, `Tokeny: ${metrics.input_tokens ?? "—"} wej. / ${metrics.output_tokens ?? "—"} wyj.`, `Koszt: ${usd(analysis.cost_usd)}`, `Rezerwacja: ${usd(analysis.reserved_usd)}`);
+  const usage = miniMetrics( `Model: ${metrics.model || "-"}`, `Czas AI: ${metrics.elapsed_ms == null ? "-" : format(metrics.elapsed_ms / 1000, 2) + " s"}`, `Tokeny: ${metrics.input_tokens ?? "-"} wej. / ${metrics.output_tokens ?? "-"} wyj.`, `Koszt: ${usd(analysis.cost_usd)}`, `Rezerwacja: ${usd(analysis.reserved_usd)}`);
   usage.classList.add("technical-only"); card.append(usage);
   return card;
 }
@@ -362,7 +362,7 @@ function conversation(ticket, messages, waiting, analyses) {
   const draft = !closed && !messages.some(item => item.author === "consultant") && analyses.find(item => item.status === "completed" && !["rejected", "stale"].includes(item.review))?.result?.proposed_response;
   const usable = draft && !/^Kroki pracownika:/m.test(draft); // The employee has already tried those steps.
   if (usable) { body.value = draft; body.rows = 9; }
-  const form = el("form", {}, el("label", {}, "Twoja odpowiedź", body), usable ? el("p", { class: "hint" }, "Szkic AI. Sprawdź i popraw przed wysłaniem.") : null,
+  const form = el("form", {}, el("label", {}, "Twoja odpowiedź", body), usable ? el("p", { class: "hint" }, "Gotowy szkic. Sprawdź i popraw przed wysłaniem.") : null,
     el("div", { class: "actions" }, el("button", { class: "primary" }, "Wyślij"), closed ? null : el("button", { class: "secondary", value: "resolve" }, "Wyślij i zakończ")));
   let sending = null;
   form.onsubmit = event => { event.preventDefault(); const resolve = event.submitter?.value === "resolve"; operate(async () => {
@@ -414,8 +414,8 @@ function manualForm(ticket) {
 
 async function loadAnalyses() {
   const data = await api(`/desk/api/analyses?offset=${state.analysisOffset}&limit=30`);
-  table("analysis-table", ["Zgłoszenie / czas", "Tryb", "Wynik", "Decyzja", "Model / tokeny", "Koszt / rezerwacja"], data.items.map(row => [el("div", {}, row.ticket_id ? action(`#${row.ticket_id}`, () => openTicket(row.ticket_id), "text-button") : "Zgłoszenie usunięte", el("small", {}, date(row.created_at))), badge(row.mock ? "MOCK" : "OPENAI", row.mock ? "neutral" : "blue"), badge(row.status, row.status === "failed" ? "bad" : "neutral"), badge(row.review), el("div", {}, row.metrics.model || "—", el("small", {}, `${row.metrics.total_tokens ?? "—"} tokenów`)), el("div", {}, usd(row.cost_usd), el("small", {}, `Rezerwa: ${usd(row.reserved_usd)}`))]), "Brak analiz. Uruchom analizę z poziomu zgłoszenia.");
-  $("analysis-count").textContent = `${Math.min(state.analysisOffset + 1, data.total)}–${Math.min(state.analysisOffset + 30, data.total)} z ${data.total}`;
+  table("analysis-table", ["Zgłoszenie / czas", "Tryb", "Wynik", "Decyzja", "Model / tokeny", "Koszt / rezerwacja"], data.items.map(row => [el("div", {}, row.ticket_id ? action(`#${row.ticket_id}`, () => openTicket(row.ticket_id), "text-button") : "Zgłoszenie usunięte", el("small", {}, date(row.created_at))), badge(row.mock ? "MOCK" : "OPENAI", row.mock ? "neutral" : "blue"), badge(row.status, row.status === "failed" ? "bad" : "neutral"), badge(row.review), el("div", {}, row.metrics.model === "mock" ? "-" : row.metrics.model || "-", el("small", {}, `${row.metrics.total_tokens ?? "-"} tokenów`)), el("div", {}, usd(row.cost_usd), el("small", {}, `Rezerwa: ${usd(row.reserved_usd)}`))]), "Brak analiz. Uruchom analizę z poziomu zgłoszenia.");
+  $("analysis-count").textContent = `${Math.min(state.analysisOffset + 1, data.total)}-${Math.min(state.analysisOffset + 30, data.total)} z ${data.total}`;
   $("analyses-prev").hidden = state.analysisOffset === 0; $("analyses-next").hidden = state.analysisOffset + 30 >= data.total;
 }
 $("analyses-refresh").onclick = () => operate(loadAnalyses);
@@ -428,7 +428,7 @@ async function loadKnowledge() {
   if(load!==state.knowledgeLoad)return;
   if(state.knowledgeOffset&&state.knowledgeOffset>=data.total){state.knowledgeOffset=Math.max(0,Math.floor((data.total-1)/30)*30);return loadKnowledge();}
   table("knowledge-table", ["Artykuł", "Stan", "Dostęp", "Wersja", "Aktualizacja"], data.items.map(row => [action(row.title, () => editDocument(row.id), "text-button"), badge(row.active ? "Aktywny" : "Archiwalny", row.active ? "good" : "neutral"), row.employee_visible ? "Portal i konsultanci" : "Tylko konsultanci", `v${row.version}`, date(row.updated_at)]), $("knowledge-query").value ? "Brak artykułów pasujących do wyszukiwania." : "Baza wiedzy jest pusta. Dodaj zatwierdzony artykuł, aby AI mogło oprzeć odpowiedź na źródłach.", index => editDocument(data.items[index].id));
-  $("knowledge-count").textContent = `${Math.min(state.knowledgeOffset + 1, data.total)}–${Math.min(state.knowledgeOffset + 30, data.total)} z ${data.total}`;
+  $("knowledge-count").textContent = `${Math.min(state.knowledgeOffset + 1, data.total)}-${Math.min(state.knowledgeOffset + 30, data.total)} z ${data.total}`;
   $("knowledge-prev").hidden = state.knowledgeOffset === 0; $("knowledge-next").hidden = state.knowledgeOffset + 30 >= data.total;
 }
 $('knowledge-filters').onsubmit=event=>{event.preventDefault();operate(async()=>{state.knowledgeOffset=0;await loadKnowledge();});};

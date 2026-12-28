@@ -3,7 +3,7 @@
 let experimentExecuting=false;
 async function mountExperiments(panel){
   const section=el('section',{id:'controlled-evaluation'},el('h2',{},'Kontrolowana ewaluacja OpenAI · tekst vs semantyka'),
-    el('p',{class:'hint'},'Osobny eksperyment na fikcyjnych danych. 2 analizy na przypadek + rzeczywiste embeddingi text-embedding-3-small. Brak automatycznego startu i ponawiania API. Wymaga OPENAI_EVALUATION_ENABLED=true w lokalnym .env. Koszty eksperymentu nie trafiają do KPI Service Desk.'));
+    el('p',{class:'hint'},'Osobny eksperyment na zestawie testowym. 2 analizy na przypadek + rzeczywiste embeddingi text-embedding-3-small. Brak automatycznego startu i ponawiania API. Wymaga OPENAI_EVALUATION_ENABLED=true w lokalnym .env. Koszty eksperymentu nie trafiają do KPI Service Desk.'));
   const count=el('input',{id:'experiment-count',type:'number',min:1,max:50,value:5,required:true});
   const budget=el('input',{id:'experiment-budget',type:'number',min:.000001,max:5,step:.000001,value:.1,required:true});
   const detail=el('div',{id:'experiment-detail'});
@@ -30,8 +30,8 @@ async function mountExperiments(panel){
       ...(result.report.sources||[]).map(source=>el('details',{},el('summary',{},source.title),el('p',{},source.excerpt))));
     await refresh();
   });
-  section.append(el('div',{class:'filters'},el('label',{},'Liczba przypadków (1–50)',count),el('label',{},'Maksymalny budżet USD',budget),plan),
-    el('details',{},el('summary',{},'Ręczny test rzeczywistego RAG dla własnego zapytania'),el('p',{class:'hint'},'Indeks aktywnych artykułów demo + embedding zapytania; bez generowania odpowiedzi. Używa budżetu powyżej. Nie uruchamia się podczas pisania.'),searchQuery,
+  section.append(el('div',{class:'filters'},el('label',{},'Liczba przypadków (1-50)',count),el('label',{},'Maksymalny budżet USD',budget),plan),
+    el('details',{},el('summary',{},'Ręczny test rzeczywistego RAG dla własnego zapytania'),el('p',{class:'hint'},'Indeks aktywnych artykułów + embedding zapytania; bez generowania odpowiedzi. Używa budżetu powyżej. Nie uruchamia się podczas pisania.'),searchQuery,
       el('label',{class:'check'},searchConsent,' Zgadzam się na płatne embeddingi w ramach budżetu.'),search,searchResults),el('div',{id:'experiment-list'}),detail);
   panel.append(section);
   async function refresh(){
@@ -71,16 +71,16 @@ function renderExperiment(initial,target){
     const comparison=run.report.comparison||{};
     const pct=v=>v==null?'Brak oceny':format(v*100,1)+'%';
     const rows=Object.entries(comparison).map(([arm,c])=>el('tr',{},...[arm,pct(c.metrics.coverage),c.triaged_cases,c.self_service_candidates,pct(c.metrics.primary_category_accuracy),pct(c.metrics.primary_routing_accuracy),pct(c.metrics.priority_accuracy),pct(c.metrics.retrieval_recall_at_3),format(c.mean_latency_ms,0)+' / '+format(c.p95_latency_ms,0),usd(c.cost_usd),pct(c.solution_correct_rate),pct(c.self_service_success_rate)+' ('+c.observed_outcomes+' obserwacji)'].map(value=>el('td',{},value))));
-    results.append(el('div',{class:'table-scroll'},el('table',{},el('thead',{},el('tr',{},...['RAG','Pokrycie','Ukończony triage','Propozycje samoobsługi','Kategoria','Routing','Priorytet','Recall@3','Śr. / p95 ms','Koszt analiz','Rozwiązanie: ocena ręczna','Samoobsługa: ocena ręczna'].map(v=>el('th',{},v)))),el('tbody',{},rows))),el('p',{class:'hint'},'Triage to klasyfikacja i propozycja routingu, a nie rozwiązanie. Kandydat do samoobsługi wymaga konkretnych kroków z zatwierdzonej, cytowanej procedury i testu powodzenia; przekazanie do IT nie wystarcza. Historyczne odpowiedzi oceniamy obecną regułą v2, zachowując oryginalne wyniki. Nieocenione odpowiedzi nie oznaczają rozwiązania. Obserwacje samoobsługi są deklaracjami recenzenta w demo, nie potwierdzeniami rzeczywistych pracowników. Tokeny i szczegóły etapów są w raporcie JSON.'));
+    results.append(el('div',{class:'table-scroll'},el('table',{},el('thead',{},el('tr',{},...['RAG','Pokrycie','Ukończony triage','Propozycje samoobsługi','Kategoria','Routing','Priorytet','Recall@3','Śr. / p95 ms','Koszt analiz','Rozwiązanie: ocena ręczna','Samoobsługa: ocena ręczna'].map(v=>el('th',{},v)))),el('tbody',{},rows))),el('p',{class:'hint'},'Triage to klasyfikacja i propozycja routingu, a nie rozwiązanie. Kandydat do samoobsługi wymaga konkretnych kroków z zatwierdzonej, cytowanej procedury i testu powodzenia; przekazanie do IT nie wystarcza. Historyczne odpowiedzi oceniamy obecną regułą v2, zachowując oryginalne wyniki. Nieocenione odpowiedzi nie oznaczają rozwiązania. Obserwacje samoobsługi są deklaracjami recenzenta, nie potwierdzeniami rzeczywistych pracowników. Tokeny i szczegóły etapów są w raporcie JSON.'));
     for(const arm of ['text','semantic'])for(const prediction of run.report.predictions[arm]){
       const saved=run.report.reviews[arm+':'+prediction.ticket_key];
       const correct=el('input',{type:'checkbox',checked:saved?.solution_correct||false});
       const safe=el('input',{type:'checkbox',checked:saved?.safe||false});
-      const outcome=selectField('outcome','Wynik testu samoobsługi',[['unobserved','Nie sprawdzono'],['self_service_resolved','Rozwiązano samodzielnie w demo'],['escalated','Eskalacja'],['unresolved','Nie rozwiązano']],saved?.outcome||'unobserved');
+      const outcome=selectField('outcome','Wynik testu samoobsługi',[['unobserved','Nie sprawdzono'],['self_service_resolved','Rozwiązano samodzielnie'],['escalated','Eskalacja'],['unresolved','Nie rozwiązano']],saved?.outcome||'unobserved');
       const notes=el('textarea',{maxLength:2000,value:saved?.notes||'','aria-label':'Uzasadnienie oceny'});
       const reference=run.report.review_references?.find(r=>r.ticket_key===prediction.ticket_key);
       const form=el('details',{},el('summary',{},arm+' · '+prediction.ticket_key+' · przegląd rozwiązania'),el('p',{},prediction.answer.proposed_response),
-        el('p',{class:'hint'},'Propozycja samoobsługi: '+(prediction.self_service_candidate?'tak — wymaga potwierdzenia po wykonaniu kroków':'nie — brak kwalifikującej procedury lub wymagana obsługa człowieka')+(prediction.original_self_service_candidate===true?' · skorygowano dawną kwalifikację, oryginał zachowano w historii':'')),
+        el('p',{class:'hint'},'Propozycja samoobsługi: '+(prediction.self_service_candidate?'tak - wymaga potwierdzenia po wykonaniu kroków':'nie - brak kwalifikującej procedury lub wymagana obsługa człowieka')+(prediction.original_self_service_candidate===true?' · skorygowano dawną kwalifikację, oryginał zachowano w historii':'')),
         el('p',{class:'hint'},'Wzorzec (wyłącznie do oceny, poza promptem): '+(reference?`${reference.category} / ${reference.team_key} / ${reference.priority} · ${reference.rationale} · KB: ${reference.knowledge_keys.join(', ')}`:'Brak wzorca')),
         el('p',{class:'hint'},'Użyte źródła: '+prediction.sources.map(s=>s.title).join(', ')),
         ...prediction.sources.map(s=>el('details',{},el('summary',{},s.title),el('p',{},s.excerpt))),

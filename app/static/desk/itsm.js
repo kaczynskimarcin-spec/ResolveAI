@@ -11,9 +11,9 @@ Object.assign(labels,{done:'Przypisano',leased:'Odebrano',analyzing:'Analiza',an
 const employeeVisible=el('label',{class:'check'},el('input',{type:'checkbox',name:'employee_visible'}),' Dopuszczony do samoobsługi pracowników');
 document.querySelector('#document-form .actions').before(employeeVisible,el('p',{class:'hint'},'Publikuj tylko bezpieczne instrukcje dla pracownika. Artykuły wewnętrzne pozostają poza portalem.'));
 const settingsGrid=document.querySelector('#settings-form .form-grid');
-settingsGrid.append(selectField('rag_mode','Dobór artykułów',[['text','Tekstowy'],['hybrid_demo','Hybrydowe · symulacja'],['semantic_openai','Semantyczne · tylko gotowy cache']], 'text'),
+settingsGrid.append(selectField('rag_mode','Dobór artykułów',[['text','Tekstowy'],['hybrid_demo','Hybrydowe · indeks lokalny'],['semantic_openai','Semantyczne · tylko gotowy cache']], 'text'),
   el('label',{class:'check'},el('input',{type:'checkbox',name:'sla_enabled'}),el('span',{},'Pilnuj terminów SLA',el('small',{},'Dotyczy nowych zgłoszeń. Czasy ustawisz w Raportach, w zakładce Terminy SLA.'))),
-  el('label',{class:'check'},el('input',{type:'checkbox',name:'portal_live_enabled'}),el('span',{},'Zezwól na płatne AI w portalu',el('small',{},'Środowisko demo zawsze blokuje płatne wywołania.'))));
+  el('label',{class:'check'},el('input',{type:'checkbox',name:'portal_live_enabled'}),el('span',{},'Zezwól na płatne AI w portalu',el('small',{},'W instalacji lokalnej płatne wywołania są zablokowane.'))));
 
 let slaOffset=0;
 async function loadSla(){
@@ -33,10 +33,10 @@ async function loadSla(){
   table('sla-table',['Zgłoszenie','Priorytet SLA','Reakcja do','Reakcja','Rozwiązanie do','Rozwiązanie'],data.items.map(item=>[
     action('#'+item.ticket_id+' · '+item.title,()=>openTicket(item.ticket_id),'text-button'),labels[item.policy.priority],date(item.response_due),
     badge(item.response_breached?'Po terminie':item.first_response_at?'Odpowiedziano':'Oczekuje',item.response_breached?'bad':'neutral'),date(item.resolution_due),
-    badge(item.resolution_breached?'Po terminie':item.resolution_pending?'W toku':'Zakończono',item.resolution_breached?'bad':'neutral')]),'Brak zgłoszeń z terminem. Włącz SLA poniżej — terminy dostaną nowe zgłoszenia.');
+    badge(item.resolution_breached?'Po terminie':item.resolution_pending?'W toku':'Zakończono',item.resolution_breached?'bad':'neutral')]),'Brak zgłoszeń z terminem. Włącz SLA poniżej - terminy dostaną nowe zgłoszenia.');
   const prev=action('← Poprzednie',async()=>{if(!discardChanges(panel))return;slaOffset=Math.max(0,slaOffset-30);await loadSla();});prev.hidden=!slaOffset;
   const next=action('Następne →',async()=>{if(!discardChanges(panel))return;slaOffset+=30;await loadSla();});next.hidden=slaOffset+30>=data.total;
-  panel.append(el('div',{class:'pagination',hidden:!data.total},prev,el('span',{},`${Math.min(slaOffset+1,data.total)}–${Math.min(slaOffset+30,data.total)} z ${data.total}`),next));
+  panel.append(el('div',{class:'pagination',hidden:!data.total},prev,el('span',{},`${Math.min(slaOffset+1,data.total)}-${Math.min(slaOffset+30,data.total)} z ${data.total}`),next));
   panel.append(el('details',{class:'policy-details'},el('summary',{},'Czasy reakcji i rozwiązania'),form));
 }
 
@@ -44,34 +44,34 @@ async function loadBusiness(){
   const [data,existing]=await Promise.all([api('/desk/api/analytics'),api('/desk/api/overview')]);
   const panel=$('view-analytics');panel.querySelectorAll(':scope > :not(.page-heading)').forEach(item=>item.remove());
   const service=data.synthetic?data.self_service.mock:data.self_service.live;
-  const percent=value=>value==null?'—':format(value)+'%';
+  const percent=value=>value==null?'-':format(value)+'%';
   const tiles=[['Rozwiązane w terminie',percent(data.sla.resolution_compliance_percent),`${data.sla.resolution_met} z ${data.sla.resolution_measured} zmierzonych`],
-    ['Średni czas do rozwiązania',existing.average_resolution_minutes==null?'—':format(existing.average_resolution_minutes/60)+' godz.','Od zgłoszenia do zamknięcia'],
+    ['Średni czas do rozwiązania',existing.average_resolution_minutes==null?'-':format(existing.average_resolution_minutes/60)+' godz.','Od zgłoszenia do zamknięcia'],
     ['Rozwiązane samodzielnie',format(service.confirmed_without_consultant,0),`${service.submitted} spraw z portalu`],
-    ['Szacowana oszczędność',existing.estimated_net_savings_usd==null?'—':format(existing.estimated_net_savings_usd,0)+' USD','Scenariusz, po kosztach AI']];
+    ['Szacowana oszczędność',existing.estimated_net_savings_usd==null?'-':format(existing.estimated_net_savings_usd,0)+' USD','Scenariusz, po kosztach AI']];
   panel.append(el('div',{class:'metrics'},tiles.map(([title,value,note])=>el('div',{class:'metric'},el('span',{class:'metric-label'},title),el('span',{class:'metric-value'},value),el('span',{class:'metric-note'},note)))));
   const details=(title,...children)=>{const box=el('details',{class:'definitions'},el('summary',{},title),children);panel.append(box);};
-  panel.append(el('p',{class:'scope-label'},data.synthetic?'DANE SYMULOWANE · ta baza jest wyłącznie demonstracyjna':'DANE OPERACYJNE · mock pozostaje w osobnej kohorcie'),el('p',{class:'hint'},'Samoobsługa wymaga potwierdzenia pracownika. Sama analiza i routing nie są rozwiązaniem. Oszczędności są scenariuszem, nie dowodem redukcji kosztów.'));
-  details('Samoobsługa — szczegóły',el('div',{id:'self-service-table'}));
+  panel.append(el('p',{class:'hint'},'Samoobsługa wymaga potwierdzenia pracownika. Sama analiza i routing nie są rozwiązaniem. Oszczędności są scenariuszem, nie dowodem redukcji kosztów.'));
+  details('Samoobsługa - szczegóły',el('div',{id:'self-service-table'}));
   const metricRows=[['Sprawy portalu','submitted'],['Potwierdzone przez pracownika','employee_confirmed'],['Potwierdzone bez konsultanta','confirmed_without_consultant'],['Przekazane do konsultanta','escalated'],['Potwierdzenia / wszystkie sprawy (%)','confirmation_percent'],['Bez konsultanta / wszystkie sprawy (%)','unassisted_percent'],['Szacowane uniknięte minuty L1','estimated_avoided_l1_minutes'],['Scenariusz oszczędności brutto (USD)','scenario_gross_savings_usd'],['Koszt / rezerwacje portalu (USD)','ai_committed_usd'],['Scenariusz oszczędności netto (USD)','scenario_net_savings_usd']];
   const operational=data.data_scope==='operational';
-  table('self-service-table',operational?['Wskaźnik samoobsługi','Dane operacyjne']:['Wskaźnik samoobsługi','OpenAI','Symulacja'],metricRows.map(([name,key])=>operational?[name,format(data.self_service.live[key],4)]:[name,format(data.self_service.live[key],4),format(data.self_service.mock[key],4)]),'Brak danych.');
-  details('SLA, czas pracy i koszty — szczegóły',el('div',{id:'business-sla-table'}));
+  table('self-service-table',operational?['Wskaźnik samoobsługi','Dane operacyjne']:['Wskaźnik samoobsługi','OpenAI','Reguły lokalne'],metricRows.map(([name,key])=>operational?[name,format(data.self_service.live[key],4)]:[name,format(data.self_service.live[key],4),format(data.self_service.mock[key],4)]),'Brak danych.');
+  details('SLA, czas pracy i koszty - szczegóły',el('div',{id:'business-sla-table'}));
   table('business-sla-table',['Wskaźnik','Wartość','Podstawa'],[
     ['Szacowane oszczędności netto',usd(existing.estimated_net_savings_usd),'Scenariusz: czas bazowy minus ewidencja, po kosztach AI'],
     ['Szacowane oszczędności brutto',usd(existing.estimated_gross_savings_usd),'Nie jest pomiarem rzeczywistej redukcji kosztów'],
-    ['Szacowany zaoszczędzony czas',existing.estimated_saved_minutes==null?'—':format(existing.estimated_saved_minutes)+' min','Tylko zgłoszenia z ewidencją pracy'],
-    ['Średni czas do rozwiązania',existing.average_resolution_minutes==null?'—':format(existing.average_resolution_minutes)+' min','Czas kalendarzowy'],
-    ['Zgodność reakcji',data.sla.response_compliance_percent==null?'—':format(data.sla.response_compliance_percent)+'%',`${data.sla.response_met} / ${data.sla.response_measured} zmierzonych`],
-    ['Zgodność rozwiązania',data.sla.resolution_compliance_percent==null?'—':format(data.sla.resolution_compliance_percent)+'%',`${data.sla.resolution_met} / ${data.sla.resolution_measured} zmierzonych`],
+    ['Szacowany zaoszczędzony czas',existing.estimated_saved_minutes==null?'-':format(existing.estimated_saved_minutes)+' min','Tylko zgłoszenia z ewidencją pracy'],
+    ['Średni czas do rozwiązania',existing.average_resolution_minutes==null?'-':format(existing.average_resolution_minutes)+' min','Czas kalendarzowy'],
+    ['Zgodność reakcji',data.sla.response_compliance_percent==null?'-':format(data.sla.response_compliance_percent)+'%',`${data.sla.response_met} / ${data.sla.response_measured} zmierzonych`],
+    ['Zgodność rozwiązania',data.sla.resolution_compliance_percent==null?'-':format(data.sla.resolution_compliance_percent)+'%',`${data.sla.resolution_met} / ${data.sla.resolution_measured} zmierzonych`],
     ['Otwarte po terminie reakcji / rozwiązania',`${data.sla.overdue_response} / ${data.sla.overdue_resolution}`,`${data.sla.tracked} zegarów; stare zgłoszenia bez SLA są wyłączone`],
     ['Średni czas pracy konsultanta',format(existing.average_handling_minutes)+' min',`${existing.tracked_resolved_tickets} rozwiązań z ewidencją`],
-    ['Automatyczny triage OpenAI',existing.automation_percent==null?'—':format(existing.automation_percent)+'%',`${existing.auto_triaged_tickets} / ${existing.analyzed_tickets}; bez mocka`],
+    ['Automatyczny triage OpenAI',existing.automation_percent==null?'-':format(existing.automation_percent)+'%',`${existing.auto_triaged_tickets} / ${existing.analyzed_tickets}; tylko OpenAI`],
     ['Koszt / rezerwacje całego Service Desk',usd(existing.ai_budget_committed_usd),'Obejmuje portal; nie dodawaj ponownie'],
     ['Wyniki o niepewnym koszcie',String(data.automation.failed_or_uncertain),'Bez automatycznego ponowienia API'],
     ['Autonomiczne zamknięcia przez AI','0','Rozwiązanie potwierdza pracownik lub konsultant']
   ],'Brak danych.');
-  panel.append(el('p',{class:'hint'},'Nie sumuj scenariusza samoobsługi z oszczędnościami ewidencji czasu. Brak danych daje „—”. Wskaźniki są liczone od początku działania tej bazy.'));
+  panel.append(el('p',{class:'hint'},'Nie sumuj scenariusza samoobsługi z oszczędnościami ewidencji czasu. Brak danych daje „-”. Wskaźniki są liczone od początku działania tej bazy.'));
 }
 
 // Settings stay in their existing form/API; related controls get clear sections.
@@ -103,14 +103,14 @@ document.getElementById('view-settings').append(document.querySelector('.technic
 async function loadEvaluation(){
   const panel=$('view-evaluation');panel.querySelectorAll(':scope > :not(.page-heading)').forEach(item=>item.remove());
   const scope=await api('/desk/api/analytics');
-  if(scope.data_scope!=='demo'){panel.append(el('p',{class:'hint'},'Uruchom osobne demo na porcie 8001. Eksperymenty nie zmieniają rzeczywistej bazy.'));return;}
-  const mode=selectField('evaluation_mode','Tryb wyszukiwania',[['text','PostgreSQL: tekst'],['hybrid_demo','Hybrydowy symulator wektorów DEMO']], 'text');
-  panel.append(el('p',{class:'scope-label'},'SYNTETYCZNY ZESTAW · 50 PRZYPADKÓW · MOCK · 0 USD'),el('p',{class:'hint'},'Wzorce są poza promptem i RAG. Gold v1 ocenia główną kategorię i zespół; nie zawiera pełnych etykiet wspierających. Symulator wektorów nie jest semantycznym modelem ML.'),
-    el('div',{class:'filters'},mode,action('Zbuduj darmowy indeks',async()=>{const result=await api('/desk/api/rag/index-demo','POST');notice(`${result.model}: ${result.indexed} fragmentów, zmieniono ${result.changed}, 0 USD.`);}),action('Oceń 50 przypadków',async()=>{await api('/desk/api/evaluations','POST',{mode:mode.querySelector('select').value});await loadEvaluation();}),action('Ustaw tryb RAG',async()=>{const config=await api('/desk/api/settings');await api('/desk/api/settings','PUT',{...config,rag_mode:mode.querySelector('select').value});notice('Zapisano tryb RAG. Brak lub stary cache oznacza powrót do wyników tekstowych.');})),el('div',{id:'evaluation-runs'}));
+  if(scope.data_scope!=='demo'){panel.append(el('p',{class:'hint'},'Ewaluacja działa na zestawie testowym w instalacji lokalnej (port 8001). Nie zmienia zgłoszeń.'));return;}
+  const mode=selectField('evaluation_mode','Tryb wyszukiwania',[['text','PostgreSQL: tekst'],['hybrid_demo','Hybrydowe: tekst i indeks lokalny']], 'text');
+  panel.append(el('p',{class:'scope-label'},'Zestaw testowy · 50 przypadków · reguły lokalne · 0 USD'),el('p',{class:'hint'},'Wzorce są poza promptem i RAG. Gold v1 ocenia główną kategorię i zespół; nie zawiera pełnych etykiet wspierających. Indeks lokalny dopasowuje pojęcia, nie jest modelem semantycznym.'),
+    el('div',{class:'filters'},mode,action('Zbuduj darmowy indeks',async()=>{const result=await api('/desk/api/rag/index-demo','POST');notice(`Indeks: ${result.indexed} fragmentów, zmieniono ${result.changed}, 0 USD.`);}),action('Oceń 50 przypadków',async()=>{await api('/desk/api/evaluations','POST',{mode:mode.querySelector('select').value});await loadEvaluation();}),action('Ustaw tryb RAG',async()=>{const config=await api('/desk/api/settings');await api('/desk/api/settings','PUT',{...config,rag_mode:mode.querySelector('select').value});notice('Zapisano tryb RAG. Brak lub stary cache oznacza powrót do wyników tekstowych.');})),el('div',{id:'evaluation-runs'}));
   const runs=await api('/desk/api/evaluations');
   table('evaluation-runs',['Czas','Predyktor / RAG','Kategorie','Priorytet','Routing','Recall KB@3','MRR@3',''],runs.map(run=>{
-    const m=run.report.metrics;const pct=value=>value==null?'—':format(value*100,1)+'%';
-    return [date(run.created_at),run.report.predictor+' / '+run.report.retrieval_mode,pct(m.primary_category_accuracy),pct(m.priority_accuracy),pct(m.primary_routing_accuracy),pct(m.retrieval_recall_at_3),format(m.retrieval_mrr_at_3,3),action('Szczegóły',()=>renderEvaluation(run))];
+    const m=run.report.metrics;const pct=value=>value==null?'-':format(value*100,1)+'%';
+    return [date(run.created_at),({'mock-rules-v1':'Reguły lokalne'}[run.report.predictor]||run.report.predictor)+' / '+({text:'tekst',hybrid_demo:'hybrydowe'}[run.report.retrieval_mode]||run.report.retrieval_mode),pct(m.primary_category_accuracy),pct(m.priority_accuracy),pct(m.primary_routing_accuracy),pct(m.retrieval_recall_at_3),format(m.retrieval_mrr_at_3,3),action('Szczegóły',()=>renderEvaluation(run))];
   }),'Brak raportów. Zbuduj indeks i uruchom bezpłatną ewaluację.');
   panel.append(el('section',{id:'evaluation-detail'}));
   if(runs.length)renderEvaluation(runs[0]);
@@ -172,8 +172,8 @@ async function loadIdentityAdministration(){
   const load=async()=>{
     const data=await api('/auth/audit?'+new URLSearchParams({limit:50,offset}));
     const names={'auth.login':'Logowanie','auth.logout':'Wylogowanie','auth.login_failed':'Nieudana próba logowania','auth.password_changed':'Zmiana hasła','auth.user_created':'Utworzenie konta','auth.user_updated':'Zmiana uprawnień','settings.updated':'Zmiana ustawień','team.created':'Dodanie zespołu','team.updated':'Zmiana zespołu','knowledge.created':'Dodanie artykułu','knowledge.updated':'Zmiana artykułu','knowledge.deleted':'Usunięcie artykułu'};
-    table(log.id,['Data','Zdarzenie','Wykonawca','Zgłoszenie'],data.items.map(row=>[date(row.created_at),names[row.action]||row.action.replaceAll('.',' · ').replaceAll('_',' '),row.actor_name||row.actor,row.ticket_id?action('#'+row.ticket_id,()=>openTicket(row.ticket_id),'text-button'):'—']),'Brak zdarzeń.');
-    prev.hidden=offset===0;next.hidden=offset+50>=data.total;count.textContent=`${Math.min(offset+1,data.total)}–${Math.min(offset+50,data.total)} z ${data.total}`;
+    table(log.id,['Data','Zdarzenie','Wykonawca','Zgłoszenie'],data.items.map(row=>[date(row.created_at),names[row.action]||row.action.replaceAll('.',' · ').replaceAll('_',' '),row.actor_name||row.actor,row.ticket_id?action('#'+row.ticket_id,()=>openTicket(row.ticket_id),'text-button'):'-']),'Brak zdarzeń.');
+    prev.hidden=offset===0;next.hidden=offset+50>=data.total;count.textContent=`${Math.min(offset+1,data.total)}-${Math.min(offset+50,data.total)} z ${data.total}`;
   };
   const prev=action('← Poprzednie',async()=>{offset=Math.max(0,offset-50);await load();});
   const next=action('Następne →',async()=>{offset+=50;await load();});

@@ -10,14 +10,14 @@ const answer = document.getElementById("answer");
 let busy = false;
 const isMock = () => form.elements.mode.value === "mock";
 const show = (id, value) => { document.getElementById(id).textContent = value; };
-const number = value => value == null ? "—" : new Intl.NumberFormat("pl-PL").format(value);
+const number = value => value == null ? "-" : new Intl.NumberFormat("pl-PL").format(value);
 
 function updateMode() {
   note.dataset.mode = isMock() ? "mock" : "openai";
   note.textContent = isMock()
-    ? "Mock nie łączy się z OpenAI. Tokeny i czas są symulowane, koszt wynosi 0 USD."
+    ? "Tryb lokalny nie łączy się z OpenAI. Tokeny są szacowane, koszt wynosi 0 USD."
     : "Tryb OpenAI jest płatny. Zapytanie do modelu z konfiguracji serwera zostanie wysłane wyłącznie po kliknięciu przycisku.";
-  label.textContent = isMock() ? "Przetestuj w trybie mock" : "Wyślij do OpenAI";
+  label.textContent = isMock() ? "Przetestuj lokalnie" : "Wyślij do OpenAI";
 }
 
 function setBusy(value) {
@@ -41,8 +41,8 @@ button.addEventListener("click", async () => {
   error.hidden = true;
   answer.textContent = "Oczekiwanie na odpowiedź…";
   answer.classList.add("empty");
-  status.textContent = payload.mock ? "Przygotowywanie odpowiedzi mock…" : "Oczekiwanie na OpenAI…";
-  ["model", "elapsed", "cost", "input-tokens", "output-tokens", "cached-tokens", "total-tokens"].forEach(id => show(id, "—"));
+  status.textContent = payload.mock ? "Przygotowywanie odpowiedzi…" : "Oczekiwanie na OpenAI…";
+  ["model", "elapsed", "cost", "input-tokens", "output-tokens", "cached-tokens", "total-tokens"].forEach(id => show(id, "-"));
   document.getElementById("pricing-info").hidden = true;
   document.getElementById("result-mode").hidden = true;
   show("cost-note", "");
@@ -59,13 +59,13 @@ button.addEventListener("click", async () => {
     }
     answer.textContent = data.text || "Limit odpowiedzi został osiągnięty bez wygenerowania tekstu. Możesz zwiększyć limit i ponownie kliknąć przycisk.";
     answer.classList.remove("empty");
-    status.textContent = data.status === "incomplete" ? "Odpowiedź nieukończona — sprawdź limit tokenów." : (data.mock ? "Gotowe — symulacja bez wywołania API" : "Gotowe — odpowiedź OpenAI");
+    status.textContent = data.status === "incomplete" ? "Odpowiedź nieukończona - sprawdź limit tokenów." : (data.mock ? "Gotowe - bez wywołania API" : "Gotowe - odpowiedź OpenAI");
     const badge = document.getElementById("result-mode");
     badge.hidden = false;
     badge.dataset.mode = data.mock ? "mock" : "openai";
-    badge.textContent = data.mock ? "MOCK" : "OPENAI";
+    badge.textContent = data.mock ? "LOKALNIE" : "OPENAI";
     show("model", data.model);
-    show("elapsed", `${(data.elapsed_ms / 1000).toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} s${data.mock ? " · symulacja" : ""}`);
+    show("elapsed", `${(data.elapsed_ms / 1000).toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} s`);
     show("cost", data.estimated_cost_usd == null ? "Brak wyceny" : `${data.estimated_cost_usd.toLocaleString("pl-PL", { minimumFractionDigits: 6, maximumFractionDigits: 8 })} USD`);
     show("input-tokens", number(data.input_tokens));
     show("output-tokens", number(data.output_tokens));

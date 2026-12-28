@@ -50,7 +50,7 @@ def get_settings(session: DB):
 def update_settings(payload: SettingsUpdate, session: DB):
     from app.config import environment
     if environment()=='pilot' and (payload.automation_mock or payload.rag_mode=='hybrid_demo'):
-        raise HTTPException(422,'Pilot obsługuje rzeczywiste AI i firmową wiedzę. Symulacje pozostają w oddzielnym demo.')
+        raise HTTPException(422,'Pilot obsługuje rzeczywiste AI i firmową wiedzę. Reguły lokalne działają tylko w instalacji lokalnej.')
     if environment()=='pilot' and payload.rag_mode=='semantic_openai':
         raise HTTPException(422,'W pilocie użyj wyszukiwania tekstowego. Płatny indeks semantyczny wymaga osobnego przygotowania firmowego korpusu.')
     row = settings_record(session, lock=True)
@@ -378,4 +378,4 @@ def overview(session: DB):
         category_counts=dict(categories), live_enabled=settings.live_enabled, auto_route=settings.auto_route,
         automation_enabled=settings.automation_enabled, automation_mock=settings.automation_mock,
         automation_pending=session.scalar(select(func.count()).select_from(AutomationJob).where(AutomationJob.status.not_in(FINAL))),
-        notes="Automatyzacja = zgłoszenia z automatycznym triage / zgłoszenia analizowane w OpenAI. Mock wykluczony. Oszczędności są scenariuszem na podstawie ręcznie ewidencjonowanych minut i konfigurowalnej bazy odniesienia; nie dowodzą wpływu AI. Koszty nieznane są rezerwowane zachowawczo; zakres kosztów obejmuje analizy Service Desk, bez Playgroundu i innych klientów API.")
+        notes="Automatyzacja = zgłoszenia z automatycznym triage / zgłoszenia analizowane w OpenAI. Reguły lokalne są liczone osobno. Oszczędności są scenariuszem na podstawie ręcznie ewidencjonowanych minut i konfigurowalnej bazy odniesienia; nie dowodzą wpływu AI. Koszty nieznane są rezerwowane zachowawczo; zakres kosztów obejmuje analizy Service Desk, bez Playgroundu i innych klientów API.")

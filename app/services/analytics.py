@@ -50,6 +50,6 @@ def report(session):
             failed_or_uncertain=session.scalar(select(func.count()).select_from(Analysis).where(Analysis.mock.is_(False),or_(Analysis.status=='running',Analysis.cost_usd.is_(None)))),
             fully_autonomous_resolutions=0),
         notes=['Self-service includes tickets confirmed by an employee, not autonomous AI closures.',
-            'Live and mock cohorts are separate; demo database metrics are entirely synthetic.',
+            'OpenAI and local-rule cohorts are separate; the sample database holds sample data only.',
             'Savings are scenario estimates, not measured causal savings; do not add them to existing handling-time savings.',
             'SLA uses elapsed UTC minutes, no business calendar or pauses; unmeasured outcomes remain excluded.'])

@@ -10,7 +10,7 @@
     $('password-form').hidden=!changing;$('login-form').hidden=changing;
     document.querySelector('h1').textContent=changing?'Zmień hasło':'Zaloguj się';
     $('sso-link').hidden=changing||!user.sso;
-    if(!user.login_required)message('To osobne środowisko testowe. Użyj portalu lub konsoli demo.');
+    if(!user.login_required)message('Ta instalacja nie wymaga logowania. Otwórz portal pracownika lub konsolę IT.');
     if(changing&&user.must_change_password)message('Zmień hasło tymczasowe przed rozpoczęciem pracy.');
     for(const id of ['login-form','password-form'])$(id).onsubmit=async event=>{
       event.preventDefault();if(busy)return;

@@ -1,4 +1,4 @@
-"""Deterministic workflow simulator. No SDK, expected.json or external calls."""
+"""Free keyword rules used instead of a model. No SDK, expected.json or external calls."""
 import re
 
 from app.desk_schemas import AIRecommendation
@@ -42,5 +42,5 @@ def recommend(ticket, teams, sources):
         priority=priority, summary="Klasyfikacja na podstawie treści zgłoszenia",
         proposed_response=draft(sources, categories[0]),
         confidence=.95 if sources and primary else .4, requires_human=human,
-        reason="Symulacja: reguły słów kluczowych zamiast modelu, bez gwarancji trafności.",
+        reason="Reguły lokalne: dopasowanie słów kluczowych, bez modelu AI. Sprawdź wynik.",
         citations=[source["chunk_id"] for source in sources])

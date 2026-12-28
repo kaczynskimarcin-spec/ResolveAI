@@ -83,7 +83,7 @@ def recommendation_schema(team_ids):
 def run_analysis(session, ticket_id, request, *, defer_routing=False, portal=False):
     from app.config import environment, require_paid_approval
     if environment()=='pilot':
-        if request.mock:raise HTTPException(422,'Symulacje są dostępne wyłącznie w osobnym demo.')
+        if request.mock:raise HTTPException(422,'Reguły lokalne są dostępne wyłącznie w instalacji lokalnej.')
         require_paid_approval()
     # One short PostgreSQL lock serializes reservations across processes/workers.
     configuration = settings_record(session, lock=True)
@@ -145,7 +145,7 @@ def run_analysis(session, ticket_id, request, *, defer_routing=False, portal=Fal
             recommendation = mock_recommendation(ticket, teams, sources)
             if portal and sources:
                 draft = recommendation.proposed_response
-                recommendation.proposed_response = "[MOCK · materiały samoobsługi]\n\n" + "\n\n".join(source["excerpt"] for source in sources)[:5500]
+                recommendation.proposed_response = "\n\n".join(source["excerpt"] for source in sources)[:5500]
                 # Only an employee who may use the procedure gets it; the desk gets a reply to edit.
                 if not self_service_candidate(recommendation, sources, threshold=settings.confidence_threshold): recommendation.proposed_response = draft
             metrics = {"model": "mock", "elapsed_ms": 0, "input_tokens": None, "output_tokens": None, "total_tokens": None}
@@ -191,7 +191,7 @@ def run_analysis(session, ticket_id, request, *, defer_routing=False, portal=Fal
         if needs_human:
             work = work_record(session, ticket.id)
             work.escalated = True
-            work.escalation_reason = ("AI: wymagana weryfikacja konsultanta — " + recommendation.reason)[:2000]
+            work.escalation_reason = ("AI: wymagana weryfikacja konsultanta - " + recommendation.reason)[:2000]
             touch(ticket)
             # Escalation changes workflow only; the recommendation remains reviewable for this revision.
             row.ticket_revision = ticket.revision

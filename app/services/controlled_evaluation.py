@@ -39,7 +39,7 @@ def configuration(*, paid=False):
     if estimate_cost_usd(model, 1, 1, 0) is None:
         raise HTTPException(409, 'Brak zweryfikowanej wyceny modelu ewaluacji.')
     if paid and (not enabled or not key):
-        raise HTTPException(403, 'Ustaw OPENAI_EVALUATION_ENABLED=true i klucz w lokalnym .env; demo operacyjne pozostaje mock.')
+        raise HTTPException(403, 'Ustaw OPENAI_EVALUATION_ENABLED=true i klucz w lokalnym .env; bieżąca obsługa pozostaje bezpłatna.')
     return key, model
 
 
@@ -60,14 +60,14 @@ def prepare_snapshot(session, count):
     catalog, digest = load_dataset()
     marker = session.scalar(select(AuditEvent).where(AuditEvent.action == 'demo.seeded'))
     if not marker or marker.details.get('fingerprint') != digest:
-        raise HTTPException(409, 'Niezgodny manifest demonstracyjny.')
+        raise HTTPException(409, 'Niezgodny manifest zestawu testowego.')
     manifest = marker.details
     config=session.scalar(select(DeskSettings).where(DeskSettings.id==1).with_for_update(read=True))
     # Keep both rankings on one corpus while the snapshot is built under READ COMMITTED.
     session.scalars(select(KnowledgeDocument).where(KnowledgeDocument.id.in_(manifest['knowledge'].values())).with_for_update(read=True)).all()
     teams = [dict(id=row.id, name=redact(row.name), description=redact(row.description)) for row in session.scalars(
         select(Team).where(Team.id.in_(manifest['teams'].values()), Team.active.is_(True)).order_by(Team.id).with_for_update(read=True))]
-    if len(teams) != 6: raise HTTPException(409, 'Wymaganych jest sześć aktywnych zespołów demo.')
+    if len(teams) != 6: raise HTTPException(409, 'Wymaganych jest sześć aktywnych zespołów z zestawu testowego.')
     chunks = session.scalars(select(KnowledgeChunk).join(KnowledgeDocument).where(
         KnowledgeDocument.id.in_(manifest['knowledge'].values()), KnowledgeDocument.active.is_(True)).order_by(KnowledgeChunk.id).limit(201)).all()
     if not chunks or len(chunks) > 200: raise HTTPException(409, 'Nieprawidłowy korpus ewaluacji.')
@@ -126,7 +126,7 @@ def search_plan(session, request):
         KnowledgeDocument.employee_visible.is_(True) if request.employee_only else True).with_for_update(read=True)).all()
     chunks=session.scalars(select(KnowledgeChunk).where(KnowledgeChunk.document_id.in_([d.id for d in documents]))
         .order_by(KnowledgeChunk.id).limit(201)).all()
-    if not chunks or len(chunks)>200: raise HTTPException(409,'Wyszukiwanie ręczne wymaga 1–200 aktywnych fragmentów wiedzy.')
+    if not chunks or len(chunks)>200: raise HTTPException(409,'Wyszukiwanie ręczne wymaga 1-200 aktywnych fragmentów wiedzy.')
     sources=[dict(chunk_id=c.id,document_id=c.document_id,version=c.version,title=redact(c.title),excerpt=redact(c.content)) for c in chunks]
     snapshot.update(kind='semantic_search',sources=sources,corpus_fingerprint=fingerprint(sources),
         cases=[dict(key='SEARCH',title=request.query,description='')],lexical={},employee_only=request.employee_only)

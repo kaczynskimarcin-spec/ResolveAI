@@ -62,13 +62,13 @@ def playground_page() -> FileResponse:
 def playground_generate(payload: PlaygroundRequest, response: Response) -> PlaygroundResponse:
     response.headers["Cache-Control"] = "no-store"
     if payload.mock:
-        text = ("Odpowiedź demonstracyjna — tryb mock.\n\n" + payload.ticket)[:payload.max_output_tokens * 4]
+        text = ("Podgląd zapytania - bez odpowiedzi modelu.\n\n" + payload.ticket)[:payload.max_output_tokens * 4]
         input_tokens = (len(payload.instructions) + len(payload.ticket) + 3) // 4
         output_tokens = (len(text) + 3) // 4
-        result = GenerationResult(text, "mock — bez wywołania API", 0.0, input_tokens,
+        result = GenerationResult(text, "lokalny - bez wywołania API", 0.0, input_tokens,
                                   output_tokens, input_tokens + output_tokens, 0, "completed")
         return PlaygroundResponse(**asdict(result), mock=True, usage_source="simulated",
-                                  estimated_cost_usd=0.0, cost_note="Mock jest bezpłatny. Tokeny i czas są symulowane.",
+                                  estimated_cost_usd=0.0, cost_note="Tryb lokalny jest bezpłatny. Tokeny są szacowane.",
                                   pricing_date=None, pricing_source=None)
     try:
         result = generate_response(payload.ticket, instructions=payload.instructions,

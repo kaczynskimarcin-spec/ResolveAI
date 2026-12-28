@@ -101,7 +101,7 @@ def case_view(session, case):
     if state in {"open", "recommended"}:
         state = "recommended" if safe else "processing" if row is None or row.status == "running" else "handoff_required"
     return dict(id=case.id, ticket_id=ticket.id, title=ticket.title, description=ticket.description, revision=ticket.revision,
-        state=state, ticket_status=ticket.status, mock=case.mock, team=team.name.removeprefix("[DEMO] ") if team else None,
+        state=state, ticket_status=ticket.status, mock=case.mock, team=team.name if team else None,
         answer=safe.result["proposed_response"] if safe else None,
         sources=[{key: source[key] for key in ("title", "excerpt", "version")} for source in safe.sources] if safe else [],
         messages=[dict(author=item.author, body=item.body, created_at=item.created_at) for item in conversation.messages(session, ticket.id)],
@@ -122,7 +122,7 @@ def detail(case_id: UUID, request: Request, session: DB):
 def submit(payload: Submission, request: Request, session: DB):
     from app.config import environment, paid_enabled
     operational=environment()=='pilot'
-    if operational and payload.mock:raise HTTPException(422,'Środowisko operacyjne nie przyjmuje danych symulowanych.')
+    if operational and payload.mock:raise HTTPException(422,'To środowisko wymaga rzeczywistej analizy AI.')
     identity = owner(request)
     settings = SettingsInput.model_validate(settings_record(session, lock=True).values)
     if not payload.title.strip() or not payload.description.strip(): raise HTTPException(422, "Podaj tytuł i opis.")

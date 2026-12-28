@@ -14,10 +14,10 @@ from app.desk_models import KnowledgeChunk, KnowledgeDocument, KnowledgeEmbeddin
 def require_demo(session):
     database = session.get_bind().url.database or ""
     if not re.fullmatch(r"resolveai_demo(?:_[a-z0-9_]{1,40})?", database):
-        raise HTTPException(403, "Eksperyment wymaga osobnej bazy demo.")
+        raise HTTPException(403, "Ewaluacja wymaga osobnej bazy z zestawem testowym.")
     marker = session.scalar(text("SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname=current_database()"))
     if marker != "ResolveAI synthetic demo database; managed by scripts.seed_demo v1":
-        raise HTTPException(403, "Baza nie ma znacznika demo.")
+        raise HTTPException(403, "Baza nie ma znacznika zestawu testowego.")
 
 
 class EmbeddingProvider(Protocol):
@@ -75,7 +75,7 @@ def index_demo(session):
     # Serialize indexers and cap CPU/memory in this portfolio implementation.
     session.execute(text("SELECT pg_advisory_xact_lock(hashtext('resolveai-demo-embedding-index'))"))
     chunks = session.scalars(select(KnowledgeChunk).join(KnowledgeDocument).where(KnowledgeDocument.active.is_(True)).order_by(KnowledgeChunk.id).limit(2001)).all()
-    if len(chunks) > 2000: raise HTTPException(413, "Demonstracyjny indeks obsługuje maks. 2000 fragmentów.")
+    if len(chunks) > 2000: raise HTTPException(413, "Lokalny indeks obsługuje maks. 2000 fragmentów.")
     changed = 0
     for chunk in chunks:
         cached = session.get(KnowledgeEmbedding, chunk.id)

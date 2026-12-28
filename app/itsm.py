@@ -178,7 +178,7 @@ def evaluate(payload: EvaluationRequest, session: DB):
     from app.services.evaluation import evaluate_demo
     try: report = evaluate_demo(session, mode=payload.mode)
     except ValueError:
-        raise HTTPException(409, "Zestaw ewaluacji jest niespójny. Sprawdź oddzielne demo i jego manifest.") from None
+        raise HTTPException(409, "Zestaw ewaluacji jest niespójny. Sprawdź manifest zestawu testowego.") from None
     row = EvaluationRun(id=str(uuid4()), report=report)
     session.add(row); session.commit()
     return dict(id=row.id, report=report, created_at=row.created_at)

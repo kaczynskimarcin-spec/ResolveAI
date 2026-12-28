@@ -124,7 +124,7 @@ def analyze(session, job_id, lease_token):
         session.commit(); return response(session, settings, configuration, job, ticket)
     demo = (session.get_bind().url.database or "").startswith("resolveai_demo")
     if job.attempts > 5 or (demo and not job.mock) or (not job.mock and settings.automation_mock):
-        job.status = "analyzed"; job.error = "Wstrzymano zadanie zgodnie z polityką prób lub trybu mock."
+        job.status = "analyzed"; job.error = "Wstrzymano zadanie zgodnie z limitem prób lub trybem analizy."
         session.commit(); return response(session, settings, configuration, job, ticket)
     job.status = "analyzing"; job.updated_at = now()
     analysis_id, expected_revision, mock, ticket_id = job.analysis_id, job.ticket_revision, job.mock, job.ticket_id

@@ -3,11 +3,11 @@ const $ = id => document.getElementById(id);
 const states = {processing:"Przygotowanie pomocy",recommended:"Instrukcja rozwiązania",handoff_required:"Wymaga konsultanta",escalated:"Przekazano do konsultanta",confirmed:"Rozwiązanie potwierdzone",operator_resolved:"Zakończone przez konsultanta",unavailable:"Zgłoszenie niedostępne"};
 const ticketStates = {new:'Nowe',in_progress:'W obsłudze',resolved:'Rozwiązane'};
 const tones={recommended:'info',processing:'info',handoff_required:'warn',escalated:'warn',confirmed:'good',operator_resolved:'good'};
-function statusLine(item){const line=node('p','');line.className='status-line';const pill=node('span',states[item.state]||'Status niedostępny');pill.className='status '+(tones[item.state]||'');line.append(pill);if(item.mock)line.append(node('span','Tryb demonstracyjny'));return line;}
+function statusLine(item){const line=node('p','');line.className='status-line';const pill=node('span',states[item.state]||'Status niedostępny');pill.className='status '+(tones[item.state]||'');line.append(pill);return line;}
 // Knowledge articles carry notes for the desk; the employee needs the steps, the check and when to stop.
 function instruction(text){
   const lines=text.split('\n'),start=lines.findIndex(line=>/^Kroki pracownika:/.test(line));
-  if(start<0)return text.replace(/^\[MOCK[^\]]*\]\s*/,'');
+  if(start<0)return text;
   const picked=[];
   for(const line of lines.slice(start+1)){
     if(/^\d+\.\s/.test(line))picked.push(line);
@@ -48,7 +48,7 @@ let shown='';
 async function list(cases){
   cases=cases||await api('/cases');shown=JSON.stringify(cases);$('cases').replaceChildren();
   if(!cases.length)$('cases').append(node('p','Nie masz jeszcze spraw w tej przeglądarce.'));
-  for(const item of cases){const button=node('button',item.title||'Sprawa niedostępna');button.className='case';button.dataset.id=item.id;const line=statusLine({...item,mock:false});if(item.ticket_status!=='resolved'&&item.messages?.at(-1)?.author==='consultant'){const fresh=node('span','Nowa odpowiedź');fresh.className='status info';line.append(fresh);}button.append(line);button.onclick=()=>operate(()=>open(item.id,true));$('cases').append(button);}
+  for(const item of cases){const button=node('button',item.title||'Sprawa niedostępna');button.className='case';button.dataset.id=item.id;const line=statusLine(item);if(item.ticket_status!=='resolved'&&item.messages?.at(-1)?.author==='consultant'){const fresh=node('span','Nowa odpowiedź');fresh.className='status info';line.append(fresh);}button.append(line);button.onclick=()=>operate(()=>open(item.id,true));$('cases').append(button);}
   markCurrent();
 }
 function rememberDraft(){const note=$('escalation-note')||$('reply');if(note&&current){if(note.value)drafts.set(current.id,note.value);else drafts.delete(current.id);}}
@@ -83,10 +83,10 @@ async function open(id,focus=false){
     const reply=node('textarea','');reply.id='reply';reply.maxLength=4000;reply.rows=3;reply.value=drafts.get(id)||'';reply.oninput=rememberDraft;label.append(reply);detail.append(label);
     const send=node('button',closed?'Otwórz ponownie':'Wyślij wiadomość');send.id='send-reply';send.onclick=()=>sendReply(closed);actions.append(send);
   }
-  if(item.state==='recommended'){const button=node('button','Działa — problem rozwiązany');button.id='confirm';button.onclick=()=>decide('confirm');actions.append(button);}
+  if(item.state==='recommended'){const button=node('button','Działa - problem rozwiązany');button.id='confirm';button.onclick=()=>decide('confirm');actions.append(button);}
   if(['recommended','processing','handoff_required'].includes(item.state)){
     const label=node('label','Co nadal nie działa? (opcjonalnie)');label.className='escalation-note';const note=node('textarea','');note.id='escalation-note';note.maxLength=2000;note.rows=3;note.value=drafts.get(id)||'';note.oninput=rememberDraft;label.append(note);detail.append(label);
-    const button=node('button','Nie pomogło — przekaż konsultantowi');button.id='escalate';button.className='secondary';button.onclick=()=>decide('escalate');actions.append(button);
+    const button=node('button','Nie pomogło - przekaż konsultantowi');button.id='escalate';button.className='secondary';button.onclick=()=>decide('escalate');actions.append(button);
   }
   const close=node('button','Zamknij');close.className='secondary';close.onclick=()=>{rememberDraft();current=null;detail.hidden=true;markCurrent();$('issue-form').elements.description.focus();};actions.append(close);detail.append(actions);
   if(focus){detail.focus();detail.scrollIntoView({block:'start',behavior:'smooth'});}
