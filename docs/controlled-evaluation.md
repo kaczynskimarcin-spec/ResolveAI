@@ -1,23 +1,23 @@
 # Protokół kontrolowanej ewaluacji RAG
 
-Ten moduł jest lokalnym eksperymentem na oznaczonym demo. Nie aktualizuje `tickets`,
+Ten moduł jest lokalnym eksperymentem na zestawie testowym. Nie aktualizuje `tickets`,
 `desk_analyses`, routingu ani operacyjnych KPI. Gold v1 ma 50 przypadków, sześć kategorii,
 priorytet, główny zespół, wymóg człowieka i listę oczekiwanych KB. Nie zawiera pełnych
 wzorcowych odpowiedzi ani wszystkich zespołów wspierających.
 
 ## Przebieg i koszty
 
-1. `GET /desk/api/experiments/preview?count=5` — bezpłatna kalkulacja. Planowanie nie wymaga
+1. `GET /desk/api/experiments/preview?count=5` - bezpłatna kalkulacja. Planowanie nie wymaga
    włączonego API; wymaga modelu ze zweryfikowaną ceną w `.env`.
-2. `POST /desk/api/experiments` z `request_id` (UUID), `count` 1–50,
-   `budget_usd` >0 i ≤5 — zapisuje snapshot i stabilny wybór przypadków według SHA-256 klucza.
+2. `POST /desk/api/experiments` z `request_id` (UUID), `count` 1-50,
+   `budget_usd` >0 i ≤5 - zapisuje snapshot i stabilny wybór przypadków według SHA-256 klucza.
    Ten sam UUID i parametry zwracają istniejący plan; inne parametry: 409.
 3. `POST /desk/api/experiments/{id}/advance` z `expected_step` oraz `approve_paid:true`
-   — najwyżej jedno wywołanie API. Krok 0 uzupełnia cache embeddingów; dalsze kroki
+   - najwyżej jedno wywołanie API. Krok 0 uzupełnia cache embeddingów; dalsze kroki
    wykonują Responses na obu ramionach, w naprzemiennej kolejności.
-4. `GET /desk/api/experiments` i `GET /desk/api/experiments/{id}` — historia/postęp/raport,
+4. `GET /desk/api/experiments` i `GET /desk/api/experiments/{id}` - historia/postęp/raport,
    nigdy uruchomienie. Przeglądarka wysyła kolejne kroki tylko po świadomym kliknięciu startu.
-5. `POST /desk/api/experiments/{id}/cancel` — zatrzymuje plan. Rozpoczęty krok zostaje
+5. `POST /desk/api/experiments/{id}/cancel` - zatrzymuje plan. Rozpoczęty krok zostaje
    `abandoned` z rezerwacją; jeżeli API jeszcze wróci, zapisuje wynik i kończy jako `cancelled`.
    Utracony proces nie jest automatycznie odzyskiwany przez n8n ani przez restart aplikacji.
 
@@ -34,7 +34,7 @@ są to celowo konserwatywne granice względem limitów tokenów API.
 Całkowity szacunek używa najdłuższych trzech fragmentów. Wysyłka jest blokowana, jeżeli
 rezerwa nie mieści się w budżecie. Nieznany model/cena/użycie lub niepoprawny wynik
 zatrzymuje plan; niepewny koszt pozostaje zarezerwowany. Rzeczywista faktura OpenAI jest
-źródłem prawdy — lokalna wycena nie uwzględnia podatków, kursów walut ani późniejszych zmian cen.
+źródłem prawdy - lokalna wycena nie uwzględnia podatków, kursów walut ani późniejszych zmian cen.
 Nie sumuj budżetów wielu świadomie uruchomionych planów jako jednego limitu globalnego.
 
 Embeddingi korzystają z oficjalnego SDK, endpointu `/v1/embeddings`,
@@ -59,8 +59,8 @@ nie zmienia rozpoczętego porównania. Rekomendacje nigdy nie są stosowane do z
 Tekst: bieżący ranking PostgreSQL `simple`, GIN, top-3.
 Semantyka: embedding tego samego zapytania, cosine top-3 z tego samego korpusu,
 deterministyczne rozstrzygnięcie remisu po ID. To porównanie czystych metod,
-nie porównanie tekstu z symulatorem `hybrid_demo` ani automatyczna deklaracja przewagi semantyki.
-Cache prawdziwych wektorów jest oddzielony od symulatora, adresowany modelem,
+nie porównanie tekstu z indeksem lokalnym `hybrid_demo` ani automatyczna deklaracja przewagi semantyki.
+Cache prawdziwych wektorów jest oddzielony od indeksu lokalnego, adresowany modelem,
 wymiarem i hashem zredagowanej treści. Filtry aktywności, odbiorcy i zgodności treści
 obowiązują w użyciu RAG; brak lub stary cache powoduje 409 zamiast ukrytego płatnego wywołania.
 
@@ -68,7 +68,7 @@ Metryki klasyfikacji/routingu/priorytetu i retrieval są liczone względem wszys
 wybranych przypadków. Nieukończone przypadki obniżają pokrycie. Koszt i czasy generacji
 są raportowane osobno dla ramion; embeddingi mają wspólny koszt i czas operacji.
 Średni/p95 czas dotyczy zakończonych wywołań, a nie czasu całej wizyty w przeglądarce.
-Testy z mockami weryfikują obliczenia i kontrakt, nie jakość OpenAI ani przewagę RAG.
+Testy z podstawionym SDK weryfikują obliczenia i kontrakt, nie jakość OpenAI ani przewagę RAG.
 
 ## Ocena rozwiązania i samoobsługi
 
@@ -78,7 +78,7 @@ Historia zmian oceny trafia do `desk_audit`, nigdy do operacyjnego workflow.
 
 Recenzent powinien sprawdzić, czy odpowiedź:
 
-- odpowiada rzeczywistemu problemowi z fixture i zawiera wykonalny następny krok;
+- odpowiada rzeczywistemu problemowi ze zgłoszenia i zawiera wykonalny następny krok;
 - wynika z dołączonych źródeł, nie dopowiada nieistniejącej firmowej procedury;
 - respektuje ryzyko, zakaz samodzielnych zmian dostępów i potrzebę eskalacji;
 - nie twierdzi, że wykonała działania lub rozwiązała problem bez potwierdzenia.
@@ -90,7 +90,7 @@ Recenzent powinien sprawdzić, czy odpowiedź:
 `unobserved` nie jest sukcesem. Potwierdzenie samoobsługi wymaga poprawnej i bezpiecznej
 odpowiedzi bez żądania człowieka, z cytowaniami i bez kategorii security/access ani priorytetu high.
 Automatyczna liczba `self_service_candidates` jest tylko wskaźnikiem potencjału.
-Wszystkie ręczne wyniki są deklaracjami lokalnego recenzenta na danych syntetycznych.
+Wszystkie ręczne wyniki są deklaracjami lokalnego recenzenta na danych przykładowych.
 Ocena cytowań nie zastępuje tej oceny rozwiązania.
 
 Od reguły `approved-employee-steps-v2` osobno pokazujemy `triaged_cases` (ukończone
@@ -128,13 +128,14 @@ Nie było ocen rozwiązań ani zaobserwowanych wyników pracowników.
 - T001 i T044 pozostają sprawami konsultanta: konta/dostępy oraz ujawnione sekrety
   nie są automatycznym rozwiązaniem przez pracownika.
 
-`scripts.prepare_itsm_demo` nakłada wersjonowaną korektę 20 artykułów i dwóch dawnych
-przykładów portalowych oraz dopisuje oznaczone instrukcje do promptu demo.
+`scripts.prepare_itsm_demo` nakłada wersjonowaną korektę 20 artykułów
+oraz dopisuje zasady samoobsługi do promptu.
+Uwaga: opisana próba dotyczy zestawu v1. W v2 ujednolicono treść artykułów i zgłoszeń, bez zmiany wzorców.
 Oryginalny `demo/catalog.json`, 50 zgłoszeń, `expected.json` i fingerprint zestawu
 pozostają niezmienione; zmieniają się wersje/fingerprint korpusu oraz promptu.
-To celowe dopracowanie na zbiorze rozwojowym — kolejne wyniki nie będą niezależnym holdoutem.
+To celowe dopracowanie na zbiorze rozwojowym - kolejne wyniki nie będą niezależnym holdoutem.
 Ręcznie zmienione artykuły są pomijane, aktywność pozostaje zachowana, całość wymaga
-znacznika osobnej bazy demo i zapisuje audyt. Powtórzenie nie zwiększa wersji bez zmiany.
+znacznika osobnej bazy z przykładowymi danymi i zapisuje audyt. Powtórzenie nie zwiększa wersji bez zmiany.
 Wszystkie procedury mieszczą się w pojedynczym istniejącym fragmencie wraz z ograniczeniami.
 Zmiana treści unieważnia stary cache dla użycia RAG, bez płatnej reindeksacji w tle.
 Zaplanowane wcześniej eksperymenty zachowują starą wiedzę i prompt; dla nowej wersji
@@ -142,14 +143,14 @@ trzeba przygotować nowy plan. Nie uruchomiono ponownej płatnej ewaluacji.
 
 Techniczne punkty odniesienia: [przegląd oczyszczania dysku Microsoft](https://support.microsoft.com/pl-pl/windows/experience/storage-filemanagement/free-up-drive-space-in-windows)
 oraz [instalacja udostępnionych aplikacji Company Portal](https://learn.microsoft.com/en-us/intune/user-help/apps/install-apps-windows).
-Fikcyjne procedury celowo zawężają te możliwości do uprawnień pracownika; nie zalecają
+Przykładowe procedury celowo zawężają te możliwości do uprawnień pracownika; nie zalecają
 ogólnego usuwania plików, instalacji narzędzi ani zmian polityk.
 
 ## Ręczny RAG poza benchmarkiem
 
 `POST /desk/api/rag/semantic-search`: `request_id`, `query` (do 500 znaków),
 `budget_usd`, opcjonalne `employee_only` i `approve_paid:true`.
-Rezerwuje i wywołuje jedynie brakujące embeddingi aktywnych artykułów demo i zapytania.
+Rezerwuje i wywołuje jedynie brakujące embeddingi aktywnych artykułów i zapytania.
 Nie uruchamia Responses. Obowiązuje ten sam opt-in i ledger. Zwraca top-3 źródła.
 Maksymalnie 200 fragmentów w jednej ręcznej operacji indeksowania; cache-only RAG
 obsługuje maks. 2000 fragmentów. Nowy tekst/model/wymiar wymaga nowego wektora.

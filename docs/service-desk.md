@@ -1,12 +1,12 @@
 # ResolveAI Service Desk
 
 Aktualne rozszerzenia ITSM (portal, SLA, ewaluacja i nowe KPI):
-[architektura](architecture.md), [uruchomienie i prezentacja](demo-scenario.md).
+[architektura](architecture.md), [przewodnik](walkthrough.md).
 Dotychczasowe API zgłoszeń pozostaje zgodne. Samodzielne zamknięcie przez AI nie
 jest wykonywane; portal pozwala zamknąć sprawę po potwierdzeniu pracownika.
 
-Wersja do własnego użytku i portfolio, bez uwierzytelniania. Dashboard jest dostępny
-pod `/desk`, a API pod `/desk/api`. Nie jest to gotowe wdrożenie korporacyjne:
+Wersja lokalna, bez uwierzytelniania. Dashboard jest dostępny
+pod `/desk`, a API pod `/desk/api`. Do wielu użytkowników służy tryb pilotażowy;
 przed udostępnieniem pracownikom potrzebne są SSO, RBAC, HTTPS, kopie zapasowe,
 retencja, zgody na przetwarzanie danych i ewaluacja skuteczności na firmowych zgłoszeniach.
 
@@ -16,7 +16,7 @@ retencja, zgody na przetwarzanie danych i ewaluacja skuteczności na firmowych z
    Przy włączonej automatyzacji transakcja zapisuje też zadanie do kolejki PostgreSQL.
    Odczyty i edycje CRUD nie tworzą nowych analiz.
 2. n8n odbiera nowe zadania co 10 sekund i uruchamia analizę bez kliknięcia.
-   Przy wyłączonej automatyzacji konsultant wybiera mock lub OpenAI i klika analizę.
+   Przy wyłączonej automatyzacji konsultant wybiera reguły lokalne lub OpenAI i klika analizę.
 3. Serwer pobiera maksymalnie trzy fragmenty aktywnej wiedzy i opisy aktywnych zespołów.
 4. Responses API otrzymuje oddzielne instrukcje i dane JSON, `store=False`, limit
    tokenów i schemat Structured Outputs. Brak automatycznych ponowień.
@@ -39,7 +39,7 @@ Historyczne wyniki pojedynczej klasyfikacji są nadal czytelne i możliwe do zat
 ## Automatyzacja i kontrola konsultanta
 
 Domyślnie wyłączone są zarówno `automation_enabled` (automatyczne uruchamianie),
-jak i `auto_route` (stosowanie rekomendacji). Domyślny tryb kolejki to mock.
+jak i `auto_route` (stosowanie rekomendacji). Domyślny tryb kolejki to reguły lokalne (`mock` w API).
 n8n wywołuje analizę, rozgałęzienie routing/eskalacja i zakończenie zadania.
 Backend ponownie sprawdza każdą decyzję. Routing stosuje kategorie,
 priorytet i zespoły wyłącznie dla ukończonej analizy, gdy:
@@ -54,12 +54,12 @@ do konsultanta. Nie stosują niepewnej klasyfikacji, priorytetu ani zespołów z
 Wynik z wystarczającą pewnością i źródłami ustala zespół także przy eskalacji. Jeśli nadal nie ma przydziału, n8n kieruje eskalację do aktywnego Service Desk L1, o ile istnieje.
 Wyłączenie `auto_route` nadal pozwala na automatyczną analizę, ale wymusza konsultanta.
 Ręczne zatwierdzenie może zastosować
-triage, ale nie usuwa automatycznie eskalacji — zamyka ją konsultant.
+triage, ale nie usuwa automatycznie eskalacji - zamyka ją konsultant.
 Pewność jest deklaracją modelu; nie jest skalibrowanym prawdopodobieństwem.
 Nie wykrywamy wszystkich fałszywych diagnoz ani sprzeczności ze źródłami.
-Mock w workflow może demonstrować routing; jest oznaczony w każdej analizie i historii,
-nie wykonuje OpenAI i nie podnosi rzeczywistych KPI AI. Ręczna analiza mock nadal
-czeka na decyzję konsultanta. Mock jest symulatorem reguł słów kluczowych, bez
+Reguły lokalne mogą przydzielać sprawy; są oznaczone w każdej analizie i historii,
+nie wywołują OpenAI i nie podnoszą KPI AI. Ręczna analiza tymi regułami nadal
+czeka na decyzję konsultanta. To dopasowanie słów kluczowych, bez
 gwarancji trafności i bez dostępu do pliku wzorców ewaluacji.
 
 Automatyzacja obejmuje tylko nowe, nierozwiązane zgłoszenia utworzone po jej włączeniu.
@@ -67,7 +67,7 @@ Nie ma automatycznego backfillu, ponownej analizy po każdej edycji ani zamknię
 Szczegóły uruchomienia: [workflow n8n](../n8n/README.md).
 
 Każda zmiana zgłoszenia podnosi `revision`. Ręczne operacje dashboardu wymagają
-`expected_revision`, a edycja artykułu — `version`. Konflikt zwraca 409.
+`expected_revision`, a edycja artykułu - `version`. Konflikt zwraca 409.
 Zmiana w trakcie generowania oznacza wynik jako `stale`; nie stosuje go automatycznie.
 Zmiana listy zespołów lub ich opisów również podnosi wersję konfiguracji.
 Przyjęcie starszej analizy po zmianie zgłoszenia, promptu lub źródeł jest blokowane.
@@ -89,12 +89,12 @@ jest bezpłatny. Aktualizacja i archiwizacja przebudowują indeks w jednej trans
 usunięcie dokumentu usuwa fragmenty. Historyczna analiza zachowuje użyte fragmenty,
 wersje i cytowania. Usunięcie artykułu nie usuwa historycznych kopii z analiz.
 
-Baza wiedzy, zespoły i firmowe procedury zwykłego backendu nie są wypełniane fikcyjnymi
-danymi. Przykładowe dane istnieją w izolowanych testach i osobnej [bazie demo](../demo/README.md).
+Baza wiedzy, zespoły i firmowe procedury zwykłego backendu nie są wypełniane przykładowymi
+danymi. Te istnieją w izolowanych testach i osobnej [bazie przykładowej](../demo/README.md).
 
 ## Koszty i odporność
 
-- Domyślnie: mock, płatne analizy wyłączone, 1200 tokenów wyjściowych,
+- Domyślnie: reguły lokalne, płatne analizy wyłączone, 1200 tokenów wyjściowych,
   budżet 1 USD/dzień UTC i limit 0,03 USD/żądanie. Wartości można zmienić w dashboardzie.
 - Sekrety i model pozostają w `.env`; model jest wybierany na serwerze. Nieznana
   stawka blokuje płatną analizę. Obowiązuje wersjonowany cennik z poprzedniego etapu
@@ -130,7 +130,7 @@ rozliczeń exactly-once po stronie dostawcy.
 
 `POST /tickets` opcjonalnie przyjmuje nagłówek `Idempotency-Key` (UUID). Ten sam klucz
 i wejście zwracają to samo zgłoszenie (201), inne wejście daje 409, a powtórka po
-usunięciu pierwotnego zgłoszenia — 410. Równoczesne powtórki są serializowane blokadą
+usunięciu pierwotnego zgłoszenia - 410. Równoczesne powtórki są serializowane blokadą
 PostgreSQL; zgłoszenie i zadanie powstają w jednej transakcji. Dashboard zachowuje
 klucz podczas ponowienia nieudanej wysyłki. Bez nagłówka zachowany jest stary kontrakt
 tworzenia; identyczna treść z różnymi kluczami może opisywać dwa prawidłowe zgłoszenia.
@@ -141,15 +141,15 @@ Dashboard pokazuje dane od początku działania, poza dziennym budżetem UTC.
 
 | KPI | Definicja |
 | --- | --- |
-| Automatyzacja triage | Unikalne istniejące zgłoszenia z automatycznie zastosowanym triage / unikalne istniejące zgłoszenia z ukończoną analizą OpenAI × 100%. Mock jest wykluczony. Brak analiz = brak wartości. |
+| Automatyzacja triage | Unikalne istniejące zgłoszenia z automatycznie zastosowanym triage / unikalne istniejące zgłoszenia z ukończoną analizą OpenAI × 100%. Reguły lokalne są wykluczone. Brak analiz = brak wartości. |
 | Całkowicie automatyczne rozwiązania | Zawsze 0: rozwiązanie wymaga konsultanta. |
 | Średni czas pracy | Zarejestrowane minuty pracy / rozwiązane zgłoszenia z dodatnim zarejestrowanym czasem. |
 | Czas do rozwiązania | Średni czas kalendarzowy od utworzenia do rozwiązania, wyłącznie gdy obie daty są znane i poprawne. |
 | Koszt AI | Suma oszacowanych kosztów z tokenów OpenAI, osobno liczba żądań z nieznanym kosztem. |
-| Zaangażowany budżet | Suma kosztów, a dla nieznanych kosztów — pozostawionych rezerwacji. |
-| Zaoszczędzone minuty | Liczba rozwiązanych zgłoszeń z czasem × czas bazowy − ich zarejestrowane minuty. Wynik może być ujemny. |
+| Zaangażowany budżet | Suma kosztów, a dla nieznanych kosztów - pozostawionych rezerwacji. |
+| Zaoszczędzone minuty | Liczba rozwiązanych zgłoszeń z czasem × czas bazowy - ich zarejestrowane minuty. Wynik może być ujemny. |
 | Oszczędności brutto | Zaoszczędzone minuty / 60 × stawka konsultanta w USD. |
-| Oszczędności netto | Oszczędności brutto − zaangażowany budżet AI (wszystkie analizy Service Desk). |
+| Oszczędności netto | Oszczędności brutto - zaangażowany budżet AI (wszystkie analizy Service Desk). |
 
 Czas bazowy i stawka domyślnie wynoszą 0. Bez ich konfiguracji lub bez czasu pracy
 oszczędności nie są wyceniane. To scenariusz biznesowy oparty na zadanych założeniach,
@@ -165,7 +165,7 @@ i ogranicza treść żądań Service Desk do 256 KiB. Brak CORS dla obcych stron
 Wyłącznie `/desk/api/automation/*` dopuszcza połączenie z n8n przez
 `host.docker.internal` z nagłówkiem `X-ResolveAI-Token`. Token ma minimum 32 znaki,
 jest porównywany w stałym czasie i nie daje dostępu do dashboardu ani innych API.
-Demo ma osobny token. Nigdzie nie udostępniamy n8n klucza OpenAI.
+Instalacja z przykładowymi danymi ma osobny token. Nigdzie nie udostępniamy n8n klucza OpenAI.
 Dashboard ma CSP, kod i style z własnego serwera; renderuje treść przez `textContent`.
 Brak zewnętrznych fontów, CDN, frameworków frontendowych i skryptów analitycznych.
 
@@ -197,7 +197,7 @@ Interaktywne schematy są pod `/docs`.
 | `/tickets/{id}` | GET: zgłoszenie, ostatnie 30 analiz, 10 zadań n8n i 50 zdarzeń |
 | `/tickets/{id}/work` | PATCH: ręczna obsługa z `expected_revision` |
 | `/tickets/{id}/messages` | POST: `{request_id, body, resolve, seen_messages}`; odpowiedź do pracownika, `resolve` kończy sprawę; tylko zgłoszenia z portalu |
-| `/tickets/{id}/analyses` | POST: `{request_id, expected_revision, mock}`; domyślnie mock |
+| `/tickets/{id}/analyses` | POST: `{request_id, expected_revision, mock}`; domyślnie `true`, czyli reguły lokalne |
 | `/analyses` | GET: rejestr analiz i kosztów z paginacją |
 | `/analyses/{id}/review` | POST: `{decision: accept/reject, expected_revision, note}` |
 | `/automation/jobs/claim` | POST: odbiór maks. jednego zadania, wymagany token integracji |
@@ -224,7 +224,7 @@ node tests/desk_browser.mjs
 node tests/playground_browser.mjs
 ```
 
-Testy HTTP używają prawdziwego PostgreSQL w tymczasowych bazach, z mockami OpenAI.
+Testy HTTP używają prawdziwego PostgreSQL w tymczasowych bazach, z podstawionym klientem OpenAI.
 Obejmują klasyfikację, priorytet, routing, RAG, eskalacje, decyzje, konflikty wersji,
 błędy modelu, koszty, timeouty, idempotencję i równoczesną rezerwację budżetu.
 Testy automatyzacji sprawdzają wiele kategorii, role zespołów, obie gałęzie n8n,
@@ -235,7 +235,7 @@ Istniejące testy CRUD nadal sprawdzają 50 równoczesnych zapisów, migracje i 
 Przeglądarkowe testy wymagają istniejącego Node z WebSocket oraz Chrome/Edge;
 nie instalują paczek ani przeglądarki. `PLAYGROUND_BROWSER` może wskazać plik Chromium.
 Nowy test dashboardu tworzy osobną bazę, blokuje użycie prawdziwego klucza API,
-sprawdza workflow mock, KPI, brak XSS i układ mobilny, a następnie usuwa testową bazę.
+sprawdza przepływ, KPI, brak XSS i układ mobilny, a następnie usuwa testową bazę.
 Płatne zapytanie wykonuje wyłącznie ręczne `scripts.check_openai`.
 
 Implementacja Structured Outputs opiera się na

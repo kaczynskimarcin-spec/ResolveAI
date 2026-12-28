@@ -1,8 +1,8 @@
 # Architektura lokalnego ResolveAI ITSM
 
-Wersja portfolio, dostępna wyłącznie lokalnie. Cel produktu: zmniejszać pracę L1
+Aplikacja działa lokalnie. Cel produktu: zmniejszać pracę L1
 przez samoobsługę i kontrolowany triage, a następnie mierzyć efekty bez przypisywania
-AI fikcyjnych oszczędności. Nie jest to wdrożenie dla wielu pracowników z SSO.
+AI niezmierzonych oszczędności. Nie jest to wdrożenie dla wielu pracowników z SSO.
 
 ```mermaid
 flowchart LR
@@ -11,13 +11,13 @@ flowchart LR
   API --> PG[(PostgreSQL: zgłoszenia, SLA, analiza, audyt)]
   API --> RAG[RAG: aktywne artykuły i filtr odbiorcy]
   RAG --> Text[GIN i wyszukiwanie tekstowe]
-  RAG --> DemoVector[Opcjonalny symulator wektorów]
+  RAG --> LocalVector[Opcjonalny lokalny indeks pojęć]
   RAG --> CachedVector[Rzeczywiste wektory OpenAI: cache i cosine]
-  API --> Mock[Bezpłatny mock]
+  API --> Rules[Bezpłatne reguły lokalne]
   API -. jawnie włączony tryb i rezerwacja kosztu .-> SDK[Istniejący OpenAI Responses SDK]
   N8N[n8n: co 10 sekund] -->|osobny token| Worker[Odzyskiwanie portalu, monitoring SLA, kolejka triage]
   Worker --> PG
-  Evaluation[Ewaluacja offline: 50 fikcyjnych wejść] --> RAG
+  Evaluation[Ewaluacja offline: 50 przypadków testowych] --> RAG
   Evaluation --> Metrics[Porównanie z osobnym plikiem wzorców]
   Operator -->|jawny start i budżet| Experiment[Kontrolowana ewaluacja: snapshot i rezerwacje]
   Experiment --> SDK
@@ -47,7 +47,7 @@ przenosi oczekującą rekomendację na nową wersję; ręczna zmiana kategorii, 
 Automatyczny triage (`auto_triage`) wymaga włączonego `auto_route`, progu pewności, cytowanych i aktualnych
 źródeł oraz aktywnych zespołów. Obejmuje też bezpieczeństwo i dostępy, które pozostają eskalowane do człowieka.
 Termin SLA dopasowuje się do priorytetu tylko przed pierwszą odpowiedzią i przekroczeniem, licząc od zgłoszenia.
-`RESOLVEAI_WORKER=true` uruchamia w procesie aplikacji tę samą kolejkę z dzierżawą co n8n; `scripts.run_demo`
+`RESOLVEAI_WORKER=true` uruchamia w procesie aplikacji tę samą kolejkę z dzierżawą co n8n; `scripts.start`
 włącza go domyślnie, w pozostałych trybach jest wyłączony.
 Warunki użycia modelu, budżety, walidacja źródeł i automatyzacje n8n pozostają po stronie
 istniejącego backendu. Zmiana widoku nie wykonuje generowania ani płatnego wyszukiwania.
@@ -56,14 +56,14 @@ istniejącego backendu. Zmiana widoku nie wykonuje generowania ani płatnego wys
 
 - Zwykła baza pochodzi z `DATABASE_URL`. Zadanie rozwojowe nie migruje jej ani nie
   zmienia jej rekordów. Aktualny schemat wdraża operator po przygotowaniu kopii.
-- Demo używa `resolveai_demo` z dokładnym znacznikiem bazy i osobnym procesem na 8001.
-  Launcher ustawia pusty klucz OpenAI, model mock i osobny token n8n.
-- `prepare_itsm_demo` dodaje tylko do oznaczonego demo dwa artykuły samoobsługi,
-  jeden jawnie przeterminowany przypadek SLA i raporty. Powtórzenie nie nadpisuje
+- `scripts.start` używa `resolveai_demo_v2` z dokładnym znacznikiem bazy i osobnym procesem na 8001.
+  Launcher ustawia pusty klucz OpenAI, reguły lokalne i osobny token n8n.
+- `prepare_itsm_demo` dodaje tylko do oznaczonej bazy instrukcje samoobsługi,
+  jedno zgłoszenie po terminie SLA i raporty. Powtórzenie nie nadpisuje
   edycji ani nie tworzy kolejnego takiego zestawu.
 - Oryginalny katalog 6 zespołów, 20 artykułów i 50 przypadków pozostaje osobnym
-  zestawem. Ewaluacja ogranicza korpus do tych 20 mapowanych artykułów; dodatkowe
-  artykuły portalu nie zmieniają benchmarku.
+  zestawem. Ewaluacja ogranicza korpus do tych 20 mapowanych artykułów; własne
+  artykuły nie zmieniają benchmarku.
 - Wyniki ewaluacji nie są analizami operacyjnymi i nie zwiększają KPI automatyzacji.
 
 ## Portal pracownika
@@ -98,7 +98,7 @@ opuszczają kolejkę odzyskiwania. Ręczna decyzja w trakcie generowania ma pier
 
 Interfejs portalu wysyła `mock=true`. API obsługuje jawne `mock=false` dopiero po
 włączeniu zarówno `portal_live_enabled`, jak i `live_enabled`, z tym samym rejestrem
-kosztów, limitami i brakiem retry co Service Desk. W demo ta ścieżka jest blokowana.
+kosztów, limitami i brakiem retry co Service Desk. W instalacji z `scripts.start` ta ścieżka jest blokowana.
 
 ## SLA
 
@@ -132,13 +132,13 @@ niezgodny hash/model/wymiar nie jest używany. Archiwizacja i filtr pracownika
 obowiązują również w ścieżce wektorowej. Brak cache zachowuje wyniki tekstowe.
 
 `hybrid_demo` używa lokalnego `demo-hash-concepts-v1`: wektorów słów i małej jawnej
-mapy synonimów. To **symulator adaptera, nie semantyczny model ML**. Maks. 2000
+mapy synonimów. To **lokalny indeks pojęć, nie semantyczny model ML**. Maks. 2000
 fragmentów, 128 wymiarów, bez API, modeli do pobrania i dodatkowych instalacji.
-Indeksowanie i eksperyment wymagają oznaczonego demo. Zwykła baza zachowuje wyszukiwanie tekstowe.
+Indeksowanie i eksperyment wymagają bazy z zestawem testowym. Zwykła baza zachowuje wyszukiwanie tekstowe.
 
 Rzeczywisty provider `openai_embeddings` używa `text-embedding-3-small`, 512 wymiarów
 i oficjalnego SDK. `semantic_vectors` przechowuje wektory adresowane modelem,
-wymiarem i hashem treści, osobno od symulatora. `semantic_openai` używa cache,
+wymiarem i hashem treści, osobno od indeksu lokalnego. `semantic_openai` używa cache,
 filtruje aktywność i odbiorcę, a brak aktualnego wektora daje 409 bez ukrytej opłaty.
 Jawny POST wyszukiwania lub krok kontrolowanego eksperymentu uzupełnia indeks i
 wektor zapytania dopiero po trwałej rezerwacji budżetu. Nie ma płatnego indeksowania w tle.
@@ -147,10 +147,10 @@ nie instalowano rozszerzeń. Szczegóły: [protokół ewaluacji](controlled-eval
 
 ## Ewaluacja i analityka
 
-`evaluation_runs` przechowuje syntetyczne raporty z hashem zestawu, korpusu,
+`evaluation_runs` przechowuje raporty z hashem zestawu, korpusu,
 promptu, rewizją ustawień i nazwą predyktora. `scripts.evaluate_ai` potrafi wykonać
 ten sam pomiar w transakcji READ ONLY lub ocenić osobno dostarczone predykcje.
-Nie tworzy analiz, zgłoszeń ani opłat. Wzorce są odczytywane po generowaniu mocka.
+Nie tworzy analiz, zgłoszeń ani opłat. Wzorce są odczytywane po wygenerowaniu klasyfikacji.
 
 Metryki: główna kategoria/zespół/priorytet, F1 kategorii, recall wymaganej eskalacji,
 macierz pomyłek priorytetu, recall/precision/MRR źródeł@3 i pokrycie cytowań.
@@ -160,14 +160,14 @@ multilabel jest diagnostyczny, a skuteczność wspierających pozostaje `null`.
 Zgodne cytowania nie dowodzą poprawności merytorycznej odpowiedzi.
 
 `evaluation_experiments` przechowuje osobny budżet, niepewną rezerwację, status i krok,
-snapshot wejść/wiedzy/etykiet/promptu oraz wyniki porównania tekst–semantyka.
+snapshot wejść/wiedzy/etykiet/promptu oraz wyniki porównania tekst-semantyka.
 Planowanie i GET nie wywołują API. Każdy krok ma `expected_step` i jawną zgodę;
 blokady PostgreSQL chronią przed podwójną wysyłką. Timeout/utrata procesu nie są ponawiane.
 Raport obejmuje jakość klasyfikacji, koszty, tokeny, średni/p95 czas, ręczną ocenę rozwiązań
 i obserwowane wyniki samoobsługi. Brak ręcznej oceny pozostawia metrykę `null`.
 Domyślnie wyłączony `OPENAI_EVALUATION_ENABLED` dotyczy tylko tego modułu i ręcznego RAG;
-nie osłabia blokad portalu, n8n ani analiz demo. Eksperymenty nie są wpisami `Analysis`
-i nie są doliczane do operacyjnego KPI/ROI. API jest ograniczone do oznaczonego demo.
+nie osłabia blokad portalu, n8n ani analiz zgłoszeń. Eksperymenty nie są wpisami `Analysis`
+i nie są doliczane do operacyjnego KPI/ROI. API jest ograniczone do bazy z zestawem testowym.
 
 Opcja CLI `--predictions plik.json` przyjmuje listę niezależnie przygotowanych
 wyników w poniższym formacie (poniżej tylko przykład jednego rekordu; pozostałe
