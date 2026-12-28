@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import FileResponse
-from sqlalchemy import func, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -106,7 +106,7 @@ def update_team(team_id: int, payload: TeamInput, session: DB):
 def knowledge(session: DB, q: str = Query(default="", max_length=200), limit: int = Query(default=30, ge=1, le=100), offset: int = Query(default=0, ge=0)):
     query = select(KnowledgeDocument)
     if q:
-        query = query.where(KnowledgeDocument.title.icontains(q, autoescape=True))
+        query = query.where(or_(KnowledgeDocument.title.icontains(q, autoescape=True), KnowledgeDocument.content.icontains(q, autoescape=True)))
     count = session.scalar(select(func.count()).select_from(query.subquery()))
     return dict(total=count, items=[dict(id=row.id, title=row.title, active=row.active, employee_visible=row.employee_visible, version=row.version, updated_at=row.updated_at)
                 for row in session.scalars(query.order_by(KnowledgeDocument.updated_at.desc(), KnowledgeDocument.id).limit(limit).offset(offset))])
@@ -164,20 +164,42 @@ def search_knowledge(session: DB, q: str = Query(min_length=1, max_length=500)):
 
 
 @router.get("/api/tickets")
-def ticket_queue(session: DB, q: str = Query(default="", max_length=100), status: Literal["new", "in_progress", "resolved"] | None = None,
+def ticket_queue(session: DB, q: str = Query(default="", max_length=100), status: Literal["open", "new", "in_progress", "resolved"] | None = None,
                  priority: Literal["low", "medium", "high"] | None = None, escalated: bool | None = None,
+                 team_id: int | None = Query(default=None, gt=0, le=2**31 - 1), unassigned: bool = False, overdue: bool = False,
+                 sort: Literal["newest", "oldest", "urgent"] = "newest",
                  limit: int = Query(default=30, ge=1, le=100), offset: int = Query(default=0, ge=0)):
-    query = select(TicketRecord, TicketWork).outerjoin(TicketWork)
+    query = select(TicketRecord, TicketWork).outerjoin(TicketWork).outerjoin(SlaClock, SlaClock.ticket_id == TicketRecord.id)
+    q = q.strip()
     if q:
-        query = query.where(TicketRecord.title.icontains(q, autoescape=True))
-    if status:
+        matches = [TicketRecord.title.icontains(q, autoescape=True), TicketRecord.description.icontains(q, autoescape=True)]
+        number = q.removeprefix("#")
+        if number.isascii() and number.isdigit() and len(number) <= 9:
+            # "#12" means exactly that ticket; a bare number may also occur in the text.
+            matches = [TicketRecord.id == int(number)] + ([] if q.startswith("#") else matches)
+        query = query.where(or_(*matches))
+    if status == "open":
+        query = query.where(TicketRecord.status != "resolved")
+    elif status:
         query = query.where(TicketRecord.status == status)
     if priority:
         query = query.where(TicketRecord.priority == priority)
     if escalated is not None:
         query = query.where(func.coalesce(TicketWork.escalated, False) == escalated)
+    if team_id is not None:
+        query = query.where(TicketWork.team_id == team_id)
+    if unassigned:
+        query = query.where(TicketWork.team_id.is_(None))
+    # Same rule as the SLA report: open work past its response or resolution deadline.
+    late = and_(TicketRecord.status != "resolved", or_(SlaClock.resolution_due < now(),
+        and_(SlaClock.first_response_at.is_(None), SlaClock.response_due < now())))
+    if overdue:
+        query = query.where(late)
+    order = {"newest": [TicketRecord.id.desc()], "oldest": [TicketRecord.id],
+        "urgent": [TicketRecord.status == "resolved", func.coalesce(late, False).desc(), func.coalesce(TicketWork.escalated, False).desc(),
+                   case({"high": 0, "medium": 1}, value=TicketRecord.priority, else_=2), SlaClock.resolution_due.asc().nulls_last(), TicketRecord.id]}[sort]
     count = session.scalar(select(func.count()).select_from(query.subquery()))
-    rows = session.execute(query.order_by(TicketRecord.id.desc()).limit(limit).offset(offset)).all()
+    rows = session.execute(query.order_by(*order).limit(limit).offset(offset)).all()
     ids = [row[0].id for row in rows]
     recent = session.scalars(select(Analysis).where(Analysis.ticket_id.in_(ids)).distinct(Analysis.ticket_id).order_by(Analysis.ticket_id, Analysis.created_at.desc())).all() if ids else []
     lookup = {row.ticket_id: dict(status=row.status, review=row.review, mock=row.mock) for row in recent}
@@ -302,6 +324,7 @@ def overview(session: DB):
     return dict(total_tickets=sum(counts.values()), status_counts=counts,
         environment=environment(),paid_approved=paid_enabled(),
         escalated=session.scalar(select(func.count()).select_from(TicketWork).join(TicketRecord).where(TicketWork.escalated.is_(True), TicketRecord.status != "resolved")),
+        unassigned=session.scalar(select(func.count()).select_from(TicketRecord).outerjoin(TicketWork).where(TicketWork.team_id.is_(None), TicketRecord.status != "resolved")),
         knowledge_documents=session.scalar(select(func.count()).select_from(KnowledgeDocument).where(KnowledgeDocument.active.is_(True))),
         analyzed_tickets=analyzed, auto_triaged_tickets=auto, automation_percent=round(100 * auto / analyzed, 1) if analyzed else None,
         fully_automated_resolutions=0, ai_cost_usd=known_cost, ai_budget_committed_usd=reserved_cost, uncertain_cost_requests=uncertain,

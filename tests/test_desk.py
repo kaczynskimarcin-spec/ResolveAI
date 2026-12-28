@@ -124,6 +124,32 @@ class DeskTests(unittest.TestCase):
         self.assertEqual(self.request("GET", "/desk/api/overview")[1]["analyzed_tickets"], 0)
         self.assertEqual(self.review(analysis)[0], 409)
 
+    def test_queue_search_filters_and_urgency_order(self):
+        def queue(query): return [item["id"] for item in self.request("GET", "/desk/api/tickets?" + query)[1]["items"]]
+        first = self.ticket["id"]
+        def add(title, description, **extra): return self.request("POST", "/tickets", dict(title=title, description=description, **extra))[1]["id"]
+        self.settings(sla_enabled=True)
+        low = add("Klawiatura", f"Zepsuty klawisz {first}", priority="low")
+        high = add("Awaria", "Monitor nie działa", priority="high")
+        done = add("Stare", "Zamknięte", priority="high", status="resolved")
+        self.assertEqual(queue("q=monitor"), [high])
+        self.assertEqual(queue(f"q=%23{first}"), [first])
+        self.assertEqual(queue(f"q={first}"), [low, first])
+        self.assertEqual(queue(""), [done, high, low, first])
+        self.assertEqual(queue("status=open&sort=oldest"), [first, low, high])
+        self.assertEqual(queue("sort=urgent"), [high, first, low, done])
+        self.assertEqual(self.request("GET", "/desk/api/overview")[1]["unassigned"], 3)
+        body = dict(expected_revision=1, category="hardware", team_id=self.team["id"], priority="low", status="new", escalated=False, note="Przydział")
+        self.assertEqual(self.request("PATCH", f"/desk/api/tickets/{low}/work", body)[0], 200)
+        self.assertEqual(queue(f"team_id={self.team['id']}"), [low])
+        self.assertEqual(queue("status=open&unassigned=true"), [high, first])
+        self.assertEqual(queue("overdue=true"), [])
+        with self.engine.begin() as connection:
+            connection.exec_driver_sql("UPDATE sla_clocks SET response_due = now() - interval '1 minute' WHERE ticket_id = %s", (low,))
+        self.assertEqual(queue("overdue=true"), [low])
+        self.assertEqual(queue("sort=urgent")[0], low, "Missed deadline outranks priority")
+        self.assertEqual(self.request("GET", "/desk/api/tickets?sort=unknown")[0], 422)
+
     def test_live_disabled_and_limits_block_before_sdk(self):
         self.assertEqual(self.analyze(mock=False)[0], 403)
         self.settings(live_enabled=True, daily_budget_usd=0)
