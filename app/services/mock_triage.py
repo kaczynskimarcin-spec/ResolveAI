@@ -19,6 +19,27 @@ def draft(sources, category):
             + "\n\nProszę odpisać, co się udało ustalić. Prosimy nie podawać haseł ani kodów.")
 
 
+def priority_for(text, category):
+    # Security and broad impact take precedence over a workaround or a future date.
+    if category == "security" or re.search(
+        r"\b(?:cał(?:y|ego|e|ej) (?:dział|oddział|piętr|firm|zespoł|zespół|proces)\w*"
+        r"|[1-9]\d+ (?:osób|pracowników|użytkowników)|company.wide|wszyscy użytkownicy"
+        r"|bez logowania|kont\w* administracyjn\w*|dostęp\w* uprzywilejowan\w*"
+        r"|(?:wysyłk|produkcj|sprzedaż|import|proces)\w* (?:(?:jest|są) )?(?:zatrzyman|stoi|zablokowan)\w*)\b", text
+    ):
+        return "high"
+    if "offboarding" in text and re.search(r"\bdziś\b|dzisiaj|natychmiast|today", text):
+        return "high"
+    if category == "access" or re.search(r"brak obejścia|bez obejścia|nie mogę pracować", text):
+        return "medium"
+    if re.search(
+        r"\b(?:za tydzień|przyszł\w* (?:tydzień|tygodniu|miesiąc)|w przyszłości"
+        r"|w planowym terminie|dostępn\w* zamiennik|używam zapasow\w*|next (?:week|month))\b", text
+    ):
+        return "low"
+    return "medium"
+
+
 def recommend(ticket, teams, sources):
     text = (ticket.title + " " + ticket.description).lower()
     patterns = [
@@ -37,7 +58,7 @@ def recommend(ticket, teams, sources):
     primary = mapped[0]
     support = list(dict.fromkeys(value for value in mapped[1:] if value is not None and value != primary)) if primary else []
     human = bool(set(categories) & {"security", "access"}) or primary is None or not sources or categories == ["other"]
-    priority = "high" if categories[0] == "security" or re.search(r"cał[ey] (oddział|dział)|brak obejścia|zatrzyman|120|35 osób|45 osób", text) else "medium"
+    priority = priority_for(text, categories[0])
     return AIRecommendation(categories=categories, primary_team_id=primary, supporting_team_ids=support,
         priority=priority, summary="Klasyfikacja na podstawie treści zgłoszenia",
         proposed_response=draft(sources, categories[0]),

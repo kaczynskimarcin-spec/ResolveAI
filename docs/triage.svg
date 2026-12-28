@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 118" role="img" aria-labelledby="title">
+  <title id="title">Employee ticket, triage and two possible outcomes</title>
+  <rect width="760" height="118" rx="12" fill="#f3f7fb"/>
+  <path d="M183 59H232M442 59H470V31H496M470 59V87H496" fill="none" stroke="#6486a9" stroke-width="2"/>
+  <path d="M232 59l-8-5v10zM496 31l-8-5v10zM496 87l-8-5v10z" fill="#6486a9"/>
+  <rect x="18" y="35" width="165" height="48" rx="8" fill="#dae9fa"/>
+  <rect x="232" y="35" width="210" height="48" rx="8" fill="#155c99"/>
+  <rect x="496" y="10" width="246" height="42" rx="8" fill="#d2f3e7"/>
+  <rect x="496" y="66" width="246" height="42" rx="8" fill="#fce8ce"/>
+  <g font-family="Arial,sans-serif" font-size="16" font-weight="600" text-anchor="middle" fill="#183452">
+    <text x="100" y="65">Employee ticket</text>
+    <text x="337" y="65" fill="white">Triage and routing</text>
+    <text x="619" y="37">Self-service instructions</text>
+    <text x="619" y="93">IT team review</text>
+  </g>
+</svg>

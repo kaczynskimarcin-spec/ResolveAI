@@ -25,10 +25,12 @@ Te liczby nie opisują OpenAI ani rzeczywistej firmy.
 | --- | ---: | ---: |
 | Główna kategoria | 70% | 70% |
 | Główny zespół | 72% | 72% |
-| Priorytet | 54% | 54% |
+| Priorytet | 80% | 80% |
 | Wykrycie spraw dla człowieka | 81% | 81% |
 | Recall właściwych artykułów@3 | 75% | 77% |
 | MRR@3 | 0,70 | 0,67 |
+
+Reguły priorytetu v2 trafiły w 40 z 50 przypadków (wcześniej 27). Na tych samych przykładach dobierano reguły. Dwa z 17 zgłoszeń o wysokim priorytecie dostały średni. Wynik wymaga sprawdzenia na niezależnym zbiorze.
 
 Wniosek: wyszukiwanie tekstowe pozostaje domyślne. Trafność priorytetu i pominięte eskalacje
 pokazują, że decyzje reguł wymagają kontroli człowieka. Procedury dla pracowników, dłuższe od

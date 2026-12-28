@@ -112,7 +112,7 @@ def evaluate_demo(session, *, mode="text", predictions=None):
     corpus = [(row.id,row.title,row.content,row.version,row.active) for row in session.scalars(select(KnowledgeDocument).where(KnowledgeDocument.id.in_(manifest['knowledge'].values())).order_by(KnowledgeDocument.id))]
     return dict(dataset_id=catalog['dataset_id'], dataset_fingerprint=fingerprint, synthetic=True,
         knowledge_fingerprint=sha256(json.dumps(corpus,ensure_ascii=False).encode()).hexdigest(),
-        predictor='mock-rules-v1' if predictions is None else 'imported-predictions-unverified', mock=predictions is None,
+        predictor='mock-rules-v2' if predictions is None else 'imported-predictions-unverified', mock=predictions is None,
         retrieval_mode=mode, config_revision=config.revision,
         retrieval_scope="20 fixture documents only; extra self-service articles excluded from benchmark",
         prompt_fingerprint=sha256(config.values.get('system_prompt','').encode()).hexdigest(),
