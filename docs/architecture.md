@@ -40,7 +40,9 @@ utworzenia zgłoszenia używa tego samego identyfikatora żądania. Odświeżani
 nie blokuje kontrolek; odpowiedź rozpoczęta przed nowszą operacją jest pomijana.
 Portal zachowuje roboczą notatkę eskalacji przy odświeżeniu sprawy w tej samej stronie.
 
-Zmiany nie dodają endpointów, migracji, zależności ani nowych modułów aplikacji.
+Rozmowa z pracownikiem ma tabelę `ticket_messages` (migracja `b7c2d9e41f60`) i moduł
+`app/services/conversation.py`. Odpowiedź konsultanta rejestruje pierwszą reakcję SLA, ale nie zmienia
+wersji zgłoszenia, więc nie unieważnia oczekującej rekomendacji. Audyt zapisuje sam fakt, bez treści.
 Warunki użycia modelu, budżety, walidacja źródeł i automatyzacje n8n pozostają po stronie
 istniejącego backendu. Zmiana widoku nie wykonuje generowania ani płatnego wyszukiwania.
 

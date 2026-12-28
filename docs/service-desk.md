@@ -193,9 +193,10 @@ Interaktywne schematy są pod `/docs`.
 | `/teams`, `/teams/{id}` | GET/POST listy, PUT zespołu i archiwizacja |
 | `/knowledge`, `/knowledge/{id}` | GET/POST listy, GET/PUT/DELETE artykułu |
 | `/search?q=...` | GET: do trzech pasujących fragmentów |
-| `/tickets` | GET: paginacja i filtry tytułu, statusu, priorytetu, eskalacji |
+| `/tickets` | GET: paginacja; `q` (tytuł, opis, `#numer`), `status` (także `open`), `priority`, `team_id`, `unassigned`, `escalated`, `overdue`, `awaiting`, `sort` (`newest`, `oldest`, `urgent`) |
 | `/tickets/{id}` | GET: zgłoszenie, ostatnie 30 analiz, 10 zadań n8n i 50 zdarzeń |
 | `/tickets/{id}/work` | PATCH: ręczna obsługa z `expected_revision` |
+| `/tickets/{id}/messages` | POST: `{request_id, body}`; odpowiedź do pracownika, tylko zgłoszenia z portalu |
 | `/tickets/{id}/analyses` | POST: `{request_id, expected_revision, mock}`; domyślnie mock |
 | `/analyses` | GET: rejestr analiz i kosztów z paginacją |
 | `/analyses/{id}/review` | POST: `{decision: accept/reject, expected_revision, note}` |
@@ -235,7 +236,7 @@ Przeglądarkowe testy wymagają istniejącego Node z WebSocket oraz Chrome/Edge;
 nie instalują paczek ani przeglądarki. `PLAYGROUND_BROWSER` może wskazać plik Chromium.
 Nowy test dashboardu tworzy osobną bazę, blokuje użycie prawdziwego klucza API,
 sprawdza workflow mock, KPI, brak XSS i układ mobilny, a następnie usuwa testową bazę.
-Wyłącznie osobno włączany test `RUN_OPENAI_LIVE_TEST=1` wykonuje płatne zapytanie.
+Płatne zapytanie wykonuje wyłącznie ręczne `scripts.check_openai`.
 
 Implementacja Structured Outputs opiera się na
 [oficjalnej dokumentacji OpenAI](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses).

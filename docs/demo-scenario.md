@@ -89,7 +89,7 @@ node tests/experiments_browser.mjs
 node tests/playground_browser.mjs
 ```
 
-Nie ustawiaj `RUN_OPENAI_LIVE_TEST=1` w bezpłatnej prezentacji. Wyłączone n8n oznacza,
+Nie uruchamiaj `scripts.check_openai` w bezpłatnej prezentacji. Wyłączone n8n oznacza,
 że kolejka, recovery i eskalacje SLA czekają na powrót harmonogramu; odczyt konsoli
 pokazuje terminy, ale sam nie zapisuje eskalacji. Sprawdź aktywność workflow i jego
 poświadczenie, nie ponawiaj analizy płatnej nowym UUID po timeout.

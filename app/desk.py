@@ -16,7 +16,7 @@ from app.schemas import Ticket
 from app.services.desk_analysis import analysis_view, apply_recommendation, run_analysis, ticket_for_update
 from app.services.desk_support import audit, digest, index_document, now, retrieve, settings_record, sources_current, touch, work_record
 from app.services.automation import FINAL, job_view
-from app.services import sla
+from app.services import conversation, sla
 
 ASSETS = Path(__file__).resolve().parent / "static" / "desk"
 router = APIRouter(prefix="/desk", tags=["service-desk"])
@@ -166,10 +166,11 @@ def search_knowledge(session: DB, q: str = Query(min_length=1, max_length=500)):
 @router.get("/api/tickets")
 def ticket_queue(session: DB, q: str = Query(default="", max_length=100), status: Literal["open", "new", "in_progress", "resolved"] | None = None,
                  priority: Literal["low", "medium", "high"] | None = None, escalated: bool | None = None,
-                 team_id: int | None = Query(default=None, gt=0, le=2**31 - 1), unassigned: bool = False, overdue: bool = False,
+                 team_id: int | None = Query(default=None, gt=0, le=2**31 - 1), unassigned: bool = False, overdue: bool = False, awaiting: bool = False,
                  sort: Literal["newest", "oldest", "urgent"] = "newest",
                  limit: int = Query(default=30, ge=1, le=100), offset: int = Query(default=0, ge=0)):
-    query = select(TicketRecord, TicketWork).outerjoin(TicketWork).outerjoin(SlaClock, SlaClock.ticket_id == TicketRecord.id)
+    waiting = conversation.awaiting()
+    query = select(TicketRecord, TicketWork, waiting.label("awaiting_reply")).outerjoin(TicketWork).outerjoin(SlaClock, SlaClock.ticket_id == TicketRecord.id)
     q = q.strip()
     if q:
         matches = [TicketRecord.title.icontains(q, autoescape=True), TicketRecord.description.icontains(q, autoescape=True)]
@@ -195,8 +196,10 @@ def ticket_queue(session: DB, q: str = Query(default="", max_length=100), status
         and_(SlaClock.first_response_at.is_(None), SlaClock.response_due < now())))
     if overdue:
         query = query.where(late)
+    if awaiting:
+        query = query.where(waiting)
     order = {"newest": [TicketRecord.id.desc()], "oldest": [TicketRecord.id],
-        "urgent": [TicketRecord.status == "resolved", func.coalesce(late, False).desc(), func.coalesce(TicketWork.escalated, False).desc(),
+        "urgent": [TicketRecord.status == "resolved", func.coalesce(late, False).desc(), waiting.desc(), func.coalesce(TicketWork.escalated, False).desc(),
                    case({"high": 0, "medium": 1}, value=TicketRecord.priority, else_=2), SlaClock.resolution_due.asc().nulls_last(), TicketRecord.id]}[sort]
     count = session.scalar(select(func.count()).select_from(query.subquery()))
     rows = session.execute(query.order_by(*order).limit(limit).offset(offset)).all()
@@ -206,19 +209,23 @@ def ticket_queue(session: DB, q: str = Query(default="", max_length=100), status
     jobs = session.scalars(select(AutomationJob).where(AutomationJob.ticket_id.in_(ids)).distinct(AutomationJob.ticket_id).order_by(AutomationJob.ticket_id, AutomationJob.created_at.desc())).all() if ids else []
     job_lookup = {row.ticket_id: job_view(row) for row in jobs}
     clocks = {row.ticket_id: row for row in session.scalars(select(SlaClock).where(SlaClock.ticket_id.in_(ids)))} if ids else {}
-    return dict(total=count, items=[dict(**view_ticket(ticket, work), analysis=lookup.get(ticket.id), automation=job_lookup.get(ticket.id), sla=sla.view(clocks.get(ticket.id),ticket)) for ticket, work in rows])
+    return dict(total=count, items=[dict(**view_ticket(ticket, work), awaiting_reply=awaiting_reply, analysis=lookup.get(ticket.id), automation=job_lookup.get(ticket.id), sla=sla.view(clocks.get(ticket.id),ticket)) for ticket, work, awaiting_reply in rows])
 
 
 @router.get("/api/tickets/{ticket_id}")
 def ticket_detail(ticket_id: int, session: DB):
-    from app.auth import audit_views
+    from app.auth import actor_names, audit_views
     row = session.get(TicketRecord, ticket_id)
     if row is None:
         raise HTTPException(404, "Ticket not found")
     analyses = session.scalars(select(Analysis).where(Analysis.ticket_id == ticket_id).order_by(Analysis.created_at.desc()).limit(30))
     events = session.scalars(select(AuditEvent).where(AuditEvent.ticket_id == ticket_id).order_by(AuditEvent.id.desc()).limit(50))
     jobs = session.scalars(select(AutomationJob).where(AutomationJob.ticket_id == ticket_id).order_by(AutomationJob.created_at.desc()).limit(10))
-    return dict(ticket=view_ticket(row, session.get(TicketWork, ticket_id)), sla=sla.view(session.get(SlaClock, ticket_id), row), analyses=[analysis_view(item) for item in analyses], automation=[job_view(item) for item in jobs],
+    # Only portal tickets have a recipient; null hides the conversation for the others.
+    thread = conversation.messages(session, ticket_id) if session.scalar(select(PortalCase.id).where(PortalCase.ticket_id == ticket_id)) else None
+    names = actor_names(session, thread or [])
+    return dict(ticket=view_ticket(row, session.get(TicketWork, ticket_id)), messages=None if thread is None else
+                [dict(id=item.id, author=item.author, name=names[item.actor], body=item.body, created_at=item.created_at) for item in thread], sla=sla.view(session.get(SlaClock, ticket_id), row), analyses=[analysis_view(item) for item in analyses], automation=[job_view(item) for item in jobs],
                 audit=audit_views(session,events,details=True))
 
 
@@ -250,6 +257,24 @@ def manual_work(ticket_id: int, payload: WorkUpdate, session: DB):
           added_minutes=payload.add_handling_minutes)
     session.commit()
     return view_ticket(row, work)
+
+
+@router.post("/api/tickets/{ticket_id}/messages", status_code=201)
+def reply(ticket_id: int, payload: conversation.MessageInput, session: DB):
+    # Same lock order as the portal. The ticket revision stays, so a pending recommendation remains valid.
+    row = session.scalar(select(TicketRecord).where(TicketRecord.id == ticket_id).with_for_update())
+    if row is None:
+        raise HTTPException(404, "Ticket not found")
+    case = session.scalar(select(PortalCase).where(PortalCase.ticket_id == ticket_id).with_for_update())
+    if case is None:
+        raise HTTPException(409, "To zgłoszenie nie pochodzi z portalu, więc nie ma odbiorcy odpowiedzi.")
+    if conversation.post(session, row, payload, "consultant"):
+        case.consultant_involved = True
+        if case.state in {"open", "recommended"}:
+            case.state = "escalated"
+        sla.record_response(session, row)
+    session.commit()
+    return dict(id=str(payload.request_id))
 
 
 @router.post("/api/tickets/{ticket_id}/analyses")

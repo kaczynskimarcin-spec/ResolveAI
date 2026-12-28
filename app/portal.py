@@ -20,7 +20,7 @@ from app.desk_schemas import AIRecommendation, AnalysisRequest, SettingsInput, S
 from app.models import TicketRecord
 from app.services.desk_analysis import run_analysis, ticket_for_update
 from app.services.desk_support import audit, digest, now, settings_record, sources_current, touch, work_record, self_service_candidate
-from app.services import sla
+from app.services import conversation, sla
 
 router = APIRouter(prefix="/portal", tags=["employee-portal"])
 DB = Annotated[Session, Depends(get_session)]
@@ -102,6 +102,7 @@ def case_view(session, case):
         state=state, ticket_status=ticket.status, mock=case.mock,
         answer=safe.result["proposed_response"] if safe else None,
         sources=[{key: source[key] for key in ("title", "excerpt", "version")} for source in safe.sources] if safe else [],
+        messages=[dict(author=item.author, body=item.body, created_at=item.created_at) for item in conversation.messages(session, ticket.id)],
         sla=sla.view(session.get(SlaClock, ticket.id), ticket))
 
 
@@ -167,6 +168,26 @@ def handoff(session, case, ticket, reason):
     row = session.get(Analysis, case.analysis_id)
     if row and row.status == "completed" and row.review == "pending": row.ticket_revision = ticket.revision
     audit(session, "portal.escalated", ticket.id, actor="employee", reason=reason[:2000], mock=case.mock)
+
+
+@router.post("/api/cases/{case_id}/messages", status_code=201)
+def write(case_id: UUID, payload: conversation.MessageInput, request: Request, session: DB):
+    case = owned(session, case_id, request)
+    settings_record(session, lock=True)
+    if case.ticket_id is None: raise HTTPException(410, "Zgłoszenie zostało usunięte.")
+    ticket = session.scalar(select(TicketRecord).where(TicketRecord.id == case.ticket_id).with_for_update().execution_options(populate_existing=True))
+    if ticket is None: raise HTTPException(410, "Zgłoszenie zostało usunięte.")
+    case = session.get(PortalCase, case.id, populate_existing=True, with_for_update=True)
+    if conversation.post(session, ticket, payload, "employee"):
+        if ticket.status == "resolved":
+            # Writing about a closed case means the problem is back.
+            ticket.status, case.confirmed_at = "in_progress", None
+            if case.state == "escalated": touch(ticket)
+            else: handoff(session, case, ticket, "Pracownik ponownie otworzył sprawę.")
+            audit(session, "portal.reopened", ticket.id, actor="employee", mock=case.mock)
+        else: handoff(session, case, ticket, "Pracownik napisał do konsultanta.")
+    session.commit()
+    return case_view(session, case)
 
 
 @router.post("/api/cases/{case_id}/{decision}")

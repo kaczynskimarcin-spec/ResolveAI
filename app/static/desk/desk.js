@@ -175,7 +175,7 @@ function ticketTable(container, items, empty) {
     const late = ticket.sla && (ticket.sla.response_breached || ticket.sla.resolution_breached);
     const review = ticket.analysis?.status === "completed" && ticket.analysis.review === "pending" && ticket.status !== "resolved";
     return [
-      el("div", {}, action(`#${ticket.id} · ${ticket.title}`, () => openTicket(ticket.id), "text-button"), el("small", {}, date(ticket.created_at), ticket.escalated ? badge("Eskalacja", "bad") : null, review ? badge("Rekomendacja do oceny", "warn") : null)),
+      el("div", {}, action(`#${ticket.id} · ${ticket.title}`, () => openTicket(ticket.id), "text-button"), el("small", {}, date(ticket.created_at), ticket.awaiting_reply ? badge("Czeka na odpowiedź", "blue") : null, ticket.escalated ? badge("Eskalacja", "bad") : null, review ? badge("Rekomendacja do oceny", "warn") : null)),
       badge(ticket.status, ticket.status === "resolved" ? "good" : ticket.status === "new" ? "blue" : "neutral"),
       ticket.priority === "high" ? badge("high", "bad") : labels[ticket.priority],
       ticket.team_id == null ? el("span", { class: "muted" }, "Nieprzypisane") : teamName(ticket.team_id),
@@ -202,9 +202,9 @@ async function loadTickets(background=false) {
 }
 function readTicketFilters(){
   const flag=id=>$(id).checked?'true':'';
-  state.filters={q:$('ticket-query').value.trim(),status:$('ticket-status').value,priority:$('ticket-priority').value,team_id:$('ticket-team').value,sort:$('ticket-sort').value,unassigned:flag('only-unassigned'),escalated:flag('only-escalated'),overdue:flag('only-overdue')};
+  state.filters={q:$('ticket-query').value.trim(),status:$('ticket-status').value,priority:$('ticket-priority').value,team_id:$('ticket-team').value,sort:$('ticket-sort').value,unassigned:flag('only-unassigned'),escalated:flag('only-escalated'),overdue:flag('only-overdue'),awaiting:flag('only-awaiting')};
   state.ticketOffset=0;
-  const f=state.filters,extra=[f.priority,f.team_id,f.unassigned,f.escalated,f.overdue,f.sort!=='urgent'].filter(Boolean).length;
+  const f=state.filters,extra=[f.priority,f.team_id,f.unassigned,f.escalated,f.overdue,f.awaiting,f.sort!=='urgent'].filter(Boolean).length;
   $('filter-count').hidden=!extra;$('filter-count').textContent=extra;
 }
 const filterTickets=()=>{readTicketFilters();return loadTickets();};
@@ -228,7 +228,8 @@ async function openTicket(id, background = false) {
   const data = await api(`/desk/api/tickets/${id}`);
   if (background && (state.busy||epoch!==state.epoch||state.detailDirty || !$('ticket-dialog').open || state.ticket?.id !== id)) return;
   const scroll=background?$('ticket-dialog').scrollTop:null;
-  if(state.ticket?.id!==id)state.detailTab=data.ticket.status!=='resolved'&&data.analyses[0]?.status==='completed'&&data.analyses[0].review==='pending'?'Rekomendacje':'Obsługa';
+  const waiting=data.messages?.at(-1)?.author==='employee'&&data.ticket.status!=='resolved';
+  if(state.ticket?.id!==id)state.detailTab=waiting?'Rozmowa':data.ticket.status!=='resolved'&&data.analyses[0]?.status==='completed'&&data.analyses[0].review==='pending'?'Rekomendacje':'Obsługa';
   state.ticket = data.ticket;
   const ticket = data.ticket;
   state.detailDirty = false;
@@ -266,6 +267,7 @@ async function openTicket(id, background = false) {
   const analyses = el("section", { class: "detail-section" }, el("h3", {}, "Analizy i decyzje"));
   if (!data.analyses.length) analyses.append(el("p", { class: "hint" }, "Brak analiz. Zgłoszenie możesz obsłużyć ręcznie poniżej."));
   for (const analysis of data.analyses) analyses.append(analysisCard(analysis, ticket));
+  if (data.messages) panel.append(conversation(ticket, data.messages, waiting));
   panel.append(analyses, manualForm(ticket));
   panel.append(el("section", { class: "detail-section" }, el("h3", {}, "Historia operacyjna"), data.audit.map(entry => el("div", { class: "audit-entry" }, el("strong", {}, entry.action), el("small", {}, ` · ${entry.actor_name||entry.actor} · ${date(entry.created_at)}`), el("p", {}, JSON.stringify(entry.details))))));
   if (!$("ticket-dialog").open) $("ticket-dialog").showModal();
@@ -283,28 +285,31 @@ function organizeTicketDetail(panel){
   const analyses=sections.find(node=>node.querySelector('h3')?.textContent==='Analizy i decyzje');
   const manual=panel.querySelector('form[data-work-form]');
   const history=sections.find(node=>node.querySelector('h3')?.textContent==='Historia operacyjna');
+  const talk=panel.querySelector('.conversation');
   const tabs=el('nav',{class:'section-tabs detail-tabs','aria-label':'Szczegóły zgłoszenia'});
-  for(const [name,target] of [['Obsługa',manual],['Rekomendacje',analyses],['Historia',history]]){
+  for(const [name,target] of [['Obsługa',manual],['Rozmowa',talk],['Rekomendacje',analyses],['Historia',history]]){
     if(!target)continue;
     const selected=name===(state.detailTab||'Obsługa');
     const button=el('button',{type:'button','aria-pressed':String(selected),onclick:()=>{
       state.detailTab=name;
-      [manual,analyses,history].forEach(section=>{if(section)section.hidden=section!==target;});
+      [manual,talk,analyses,history].forEach(section=>{if(section)section.hidden=section!==target;});
       tabs.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));
     }},name);
     tabs.append(button);target.hidden=!selected;
   }
-  manual.before(tabs);manual.before(analyses);manual.before(history);
+  manual.before(tabs);if(talk)manual.before(talk);manual.before(analyses);manual.before(history);
   // Handling comes first; AI controls live next to the recommendations they produce.
   analyses.querySelector('h3').after(panel.querySelector('.mode-box'));
   const waiting=analyses.querySelectorAll('.review-form').length;
+  if(talk?.dataset.waiting)Array.from(tabs.children).find(button=>button.textContent==='Rozmowa').dataset.count='nowa';
   if(waiting)analyses.append(panel.querySelector('.mode-box')); // Decide first; another analysis is secondary.
   if(waiting)Array.from(tabs.children).find(button=>button.textContent==='Rekomendacje').dataset.count=waiting;
   // Keep the summary short; operational history is readable, payloads are technical-only.
-  const actions={ 'ticket.manual_update':'Obsługa zgłoszenia','analysis.requested':'Rozpoczęto analizę','analysis.completed':'Zakończono analizę','analysis.reviewed':'Oceniono rekomendację','analysis.accepted':'Zatwierdzono rekomendację','analysis.rejected':'Odrzucono rekomendację','ticket.escalated':'Eskalacja do konsultanta','portal.confirmed':'Pracownik potwierdził rozwiązanie','automation.routed':'Zastosowano routing' };
+  const actions={ 'ticket.manual_update':'Obsługa zgłoszenia','analysis.requested':'Rozpoczęto analizę','analysis.completed':'Zakończono analizę','analysis.reviewed':'Oceniono rekomendację','analysis.accepted':'Zatwierdzono rekomendację','analysis.rejected':'Odrzucono rekomendację','ticket.escalated':'Eskalacja do konsultanta','portal.confirmed':'Pracownik potwierdził rozwiązanie','automation.routed':'Automatycznie przydzielono zespół','message.consultant':'Wysłano odpowiedź do pracownika','message.employee':'Wiadomość od pracownika','portal.reopened':'Sprawa otwarta ponownie','portal.submitted':'Zgłoszenie z portalu','portal.escalated':'Przekazano konsultantowi','ticket.created':'Utworzono zgłoszenie','ticket.updated':'Zmieniono zgłoszenie','sla.started':'Uruchomiono terminy SLA','sla.first_response':'Pierwsza odpowiedź','sla.breached':'Przekroczono termin SLA' };
   history?.querySelectorAll('.audit-entry').forEach(entry=>{const code=entry.querySelector('strong');const detail=entry.querySelector('p');if(code){const key=code.textContent;code.textContent=actions[key]||key.replaceAll('.',' · ').replaceAll('_',' ');code.dataset.event=key;}if(detail){let value;try{value=JSON.parse(detail.textContent);}catch{}detail.textContent=value?.note||value?.reason||'';if(value)entry.append(el('details',{class:'technical-only'},el('summary',{},'Dane techniczne'),el('pre',{},JSON.stringify(value,null,2))));}});
   panel.querySelector('.mode-box .hint').textContent=state.detailPolling?'Analiza jest wykonywana automatycznie. Wynik pojawi się po zakończeniu.':'Rekomendacja jest szkicem. Konsultant zatwierdza klasyfikację i decyduje o obsłudze.';
   for(const section of sections){if(section.querySelector('h3')?.textContent==='Workflow n8n')section.classList.add('technical-only');}
+  if(!talk)panel.querySelectorAll('.use-answer').forEach(button=>button.remove());
   panel.querySelectorAll('form').forEach(trackForm);
 }
 function analysisCard(analysis, ticket) {
@@ -314,6 +319,7 @@ function analysisCard(analysis, ticket) {
   if (analysis.status === "running") card.append(el("p", { class: "hint" }, "W toku lub przerwane przez restart. Nie ponawiaj z nowym identyfikatorem, zanim nie zweryfikujesz rozliczenia. Rezerwacja nadal chroni budżet."));
   if (result) {
     card.append(el("h3", {}, result.summary), el("div", { class: "analysis-meta" }, ...(result.categories || [result.category]).map(category => badge(labels[category], "blue")), badge(result.priority), badge(`Główny: ${teamName(result.primary_team_id ?? result.team_id)}`), ...(result.supporting_team_ids || []).map(id => badge(`Wsparcie: ${teamName(id)}`)), badge(`Pewność: ${format(result.confidence * 100)}%`), result.requires_human ? badge("Wymaga konsultanta", "warn") : null), el("p", {}, result.reason), el("h3", {}, "Propozycja odpowiedzi · szkic"), el("div", { class: "answer" }, result.proposed_response || "Brak propozycji."), result.proposed_response ? el("button", { type: "button", class: "secondary copy-answer", onclick: async event => { const button = event.target; try { await navigator.clipboard.writeText(result.proposed_response); button.textContent = "Skopiowano ✓"; } catch { button.textContent = "Nie udało się skopiować — zaznacz tekst ręcznie"; } setTimeout(() => { button.textContent = "Kopiuj odpowiedź"; }, 2500); } }, "Kopiuj odpowiedź") : null);
+    if (result.proposed_response && ticket.status !== "resolved") card.lastElementChild.after(el("button", { type: "button", class: "secondary use-answer", onclick: () => useAnswer(result.proposed_response) }, "Użyj w rozmowie"));
     card.append(el("h3", { class: "detail-section" }, "Źródła przekazane do modelu"));
     if (!analysis.sources.length) card.append(el("p", { class: "hint" }, "Brak pasujących źródeł. Zweryfikuj diagnozę i uzupełnij bazę wiedzy."));
     for (const source of analysis.sources) card.append(el("details", { class: "source" }, el("summary", {}, `[${source.chunk_id}] ${source.title} · v${source.version}${result.citations.includes(source.chunk_id) ? " · cytowane" : ""}`), el("p", {}, source.excerpt)));
@@ -332,6 +338,26 @@ function analysisCard(analysis, ticket) {
 // The API replaces the whole work record, so start from the current values.
 function saveWork(ticket, changes) {
   return api(`/desk/api/tickets/${ticket.id}/work`, "PATCH", { expected_revision: ticket.revision, category: ticket.category, categories: ticket.categories, primary_team_id: ticket.primary_team_id, supporting_team_ids: ticket.supporting_team_ids, status: ticket.status, priority: ticket.priority, escalated: ticket.escalated, escalation_reason: ticket.escalation_reason, add_handling_minutes: 0, record_response: false, ...changes });
+}
+function conversation(ticket, messages, waiting) {
+  const body = el("textarea", { name: "body", rows: 3, required: true, maxLength: 4000, placeholder: "Napisz do pracownika. Zobaczy odpowiedź w portalu." });
+  const form = el("form", {}, el("label", {}, "Twoja odpowiedź", body), el("button", { class: "primary" }, "Wyślij odpowiedź"));
+  let sending = null;
+  form.onsubmit = event => { event.preventDefault(); operate(async () => {
+    if (!discardChanges($("detail-content"), [form])) return;
+    // The same text keeps its identifier, so retrying after a lost response cannot send it twice.
+    if (sending?.text !== body.value) sending = { text: body.value, id: crypto.randomUUID() };
+    await api(`/desk/api/tickets/${ticket.id}/messages`, "POST", { request_id: sending.id, body: body.value });
+    state.detailTab = "Rozmowa"; await openTicket(ticket.id); notice("Odpowiedź wysłana. Pracownik zobaczy ją w portalu.");
+  }); };
+  return el("section", { class: "detail-section conversation", ...(waiting ? { "data-waiting": "true" } : {}) }, el("h3", {}, "Rozmowa z pracownikiem"),
+    messages.length ? el("div", { class: "thread" }, messages.map(item => el("div", { class: `message ${item.author}` }, el("small", {}, `${item.name} · ${date(item.created_at)}`), el("p", {}, item.body)))) : el("p", { class: "hint" }, "Nie ma jeszcze wiadomości."), form);
+}
+function useAnswer(text) {
+  const body = document.querySelector(".conversation textarea");
+  if (body.value.trim() && !confirm("Zastąpić wpisaną odpowiedź szkicem AI?")) return;
+  body.value = text; state.detailDirty = true;
+  Array.from(document.querySelectorAll(".detail-tabs button")).find(button => button.textContent === "Rozmowa").click(); body.focus();
 }
 function manualForm(ticket) {
   const form = el("form", { class: "detail-section",'data-work-form':'' }, el("h3", {}, "Obsługa zgłoszenia"));

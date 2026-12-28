@@ -143,6 +143,12 @@ class PilotTests(unittest.TestCase):
         self.assertEqual(another.call('GET','/portal/api/cases/'+case['id'])[0],200)
         other=Client(self.origin);other.login('other')
         self.assertEqual(other.call('GET','/portal/api/cases/'+case['id'])[0],404)
+        reply={'request_id':str(uuid4()),'body':'Sprawdzamy'}
+        self.assertEqual(self.employee.call('POST',f"/desk/api/tickets/{case['ticket_id']}/messages",reply)[0],403)
+        self.assertEqual(self.it.call('POST',f"/desk/api/tickets/{case['ticket_id']}/messages",reply)[0],201)
+        self.assertEqual(self.it.call('GET',f"/desk/api/tickets/{case['ticket_id']}")[1]['messages'][0]['name'],'Test it')
+        self.assertEqual(other.call('POST',f"/portal/api/cases/{case['id']}/messages",{'request_id':str(uuid4()),'body':'Obcy'})[0],404)
+        self.assertEqual(self.employee.call('GET','/portal/api/cases/'+case['id'])[1]['messages'][0]['body'],'Sprawdzamy')
         with Session(self.engine) as session:
             self.assertEqual(len(session.scalars(select(PortalCase)).all()),1)
             self.assertEqual(len(session.scalars(select(Analysis)).all()),0)

@@ -21,7 +21,9 @@ zmiana zakładki ani ustawień nie uruchamia modelu.
 Formularze chronią niezapisane zmiany przy zamykaniu i nawigacji. Zapis pokazuje stan
 ładowania, błędy połączenia i konflikty wersji zachowują edycję, a odświeżanie kolejki
 w tle nie blokuje przycisków. Portal pozwala potwierdzić rozwiązanie albo przekazać
-sprawę konsultantowi z opisem tego, co nadal nie działa. Sam routing nie jest rozwiązaniem.
+sprawę konsultantowi z opisem tego, co nadal nie działa. W zakładce **Rozmowa** konsultant
+odpisuje pracownikowi (także szkicem AI), a pracownik odpowiada w portalu; wiadomość do zamkniętej
+sprawy otwiera ją ponownie. Wiadomości nie trafiają do AI. Wymagana migracja: `alembic upgrade head`. Sam routing nie jest rozwiązaniem.
 
 ## IT Service Management: portal, SLA, ewaluacja i analityka
 

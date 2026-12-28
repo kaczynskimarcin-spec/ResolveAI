@@ -93,7 +93,7 @@ def permitted(role, path, method):
         if suffix=='sla/sweep':return method=='POST'
         if re.fullmatch(r'tickets/\d+',suffix):return method=='GET'
         if re.fullmatch(r'tickets/\d+/work',suffix):return method=='PATCH'
-        return method=='POST' and bool(re.fullmatch(r'(?:tickets/\d+/analyses|analyses/[a-f0-9-]+/review)',suffix))
+        return method=='POST' and bool(re.fullmatch(r'(?:tickets/\d+/(?:analyses|messages)|analyses/[a-f0-9-]+/review)',suffix))
     return False
 
 
@@ -147,15 +147,20 @@ def user_view(user):
                 oidc_issuer=user.oidc_issuer,oidc_subject=user.oidc_subject)
 
 
-def audit_views(session,rows,details=False):
-    rows=list(rows)
+def actor_names(session,rows):
     ids=[row.actor[4:] for row in rows if row.actor.startswith('usr:')]
     names=dict(session.execute(select(AuthUser.id,AuthUser.name).where(AuthUser.id.in_(ids))).all()) if ids else {}
     system={'n8n':'Automatyzacja','employee':'Pracownik','anonymous':'Niezalogowany',
             'local-consultant':'Konsultant lokalny','ai-policy':'Zasady klasyfikacji','sla-policy':'Monitoring SLA',
             'portal-policy':'Zasady samoobsługi','automation-policy':'Automatyzacja','portal-recommendation':'Rekomendacja dla pracownika'}
+    return {row.actor:names.get(row.actor[4:],system.get(row.actor,row.actor)) for row in rows}
+
+
+def audit_views(session,rows,details=False):
+    rows=list(rows)
+    names=actor_names(session,rows)
     return [dict(id=row.id,created_at=row.created_at,action=row.action,actor=row.actor,
-                 actor_name=names.get(row.actor[4:],system.get(row.actor,row.actor)),ticket_id=row.ticket_id,
+                 actor_name=names[row.actor],ticket_id=row.ticket_id,
                  **({'details':row.details} if details else {})) for row in rows]
 
 
