@@ -57,7 +57,8 @@ istniejącego backendu. Zmiana widoku nie wykonuje generowania ani płatnego wys
 - Zwykła baza pochodzi z `DATABASE_URL`. Zadanie rozwojowe nie migruje jej ani nie
   zmienia jej rekordów. Aktualny schemat wdraża operator po przygotowaniu kopii.
 - `scripts.start` używa `resolveai_demo_v2` z dokładnym znacznikiem bazy i osobnym procesem na 8001.
-  Launcher ustawia pusty klucz OpenAI, reguły lokalne i osobny token n8n.
+  Launcher ustawia pusty klucz OpenAI, reguły lokalne i osobny token n8n. Opcja `--ai` przekazuje klucz
+  i model z `.env`, włącza analizę OpenAI z budżetem 1 USD dziennie; zwykły start przywraca reguły lokalne.
 - `prepare_itsm_demo` dodaje tylko do oznaczonej bazy instrukcje samoobsługi,
   jedno zgłoszenie po terminie SLA i raporty. Powtórzenie nie nadpisuje
   edycji ani nie tworzy kolejnego takiego zestawu.
@@ -98,7 +99,7 @@ opuszczają kolejkę odzyskiwania. Ręczna decyzja w trakcie generowania ma pier
 
 Interfejs portalu wysyła `mock=true`. API obsługuje jawne `mock=false` dopiero po
 włączeniu zarówno `portal_live_enabled`, jak i `live_enabled`, z tym samym rejestrem
-kosztów, limitami i brakiem retry co Service Desk. W instalacji z `scripts.start` ta ścieżka jest blokowana.
+kosztów, limitami i brakiem retry co Service Desk. W `scripts.start` ta ścieżka działa tylko z opcją `--ai`; wybór OpenAI podejmuje wtedy serwer.
 
 ## SLA
 

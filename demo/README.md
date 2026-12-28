@@ -39,5 +39,5 @@ Nowa wersja zestawu dostaje nową bazę; bazy z poprzednich wersji pozostają ni
 .\.venv\Scripts\python.exe -m scripts.start --database resolveai_demo_cv2 --port 8002
 ```
 
-W tej instalacji płatne AI jest zablokowane na serwerze: próba włączenia go lub podniesienia budżetu zwraca 403,
+Bez opcji `--ai` płatne AI jest zablokowane na serwerze: próba włączenia go lub podniesienia budżetu zwraca 403,
 a proces dostaje pusty `OPENAI_API_KEY`.

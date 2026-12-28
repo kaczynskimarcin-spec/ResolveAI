@@ -1,6 +1,7 @@
 # ResolveAI
 
-Service Desk IT z portalem pracownika, automatycznym triage i odpowiedziami z firmowej bazy wiedzy.
+Service Desk IT wspierany przez AI: portal pracownika, automatyczny triage i odpowiedzi z firmowej bazy wiedzy.
+Integracja z OpenAI jest wbudowana i czeka na klucz API. Bez klucza te same kroki wykonują bezpłatne reguły lokalne.
 FastAPI, PostgreSQL i interfejs HTML/CSS/JavaScript bez frameworków.
 
 ## Co dzieje się samo
@@ -37,13 +38,24 @@ docker compose up -d --wait
 `scripts.start` zakłada osobną bazę z przykładowymi zgłoszeniami wymyślonej firmy Orion Works
 (6 zespołów, 20 artykułów, 51 zgłoszeń) i uruchamia automatyzację w tle. Kolejne uruchomienia zachowują zmiany.
 
-## Skąd biorą się decyzje
+## AI w aplikacji
 
-- **Reguły lokalne** (domyślnie): dopasowanie słów kluczowych i artykułów, bezpłatne, bez modelu AI.
-- **OpenAI**: analiza modelem ze źródłami, włączana świadomie, z limitem żądania i budżetem dziennym.
+| | Reguły lokalne (domyślnie) | OpenAI |
+| --- | --- | --- |
+| Kategoria, priorytet, zespół | słowa kluczowe | model czyta treść zgłoszenia |
+| Odpowiedź | gotowe kroki z artykułu | tekst modelu z cytowanymi artykułami |
+| Koszt | 0 USD | według cennika, budżet 1 USD dziennie |
 
-`scripts.start` zawsze blokuje płatne wywołania. OpenAI włącza się na
-[własnej bazie](docs/reference.md#przygotowanie-bazy-backendu), startując z pustą bazą wiedzy i zespołami:
+Podłączenie OpenAI:
+
+1. Wpisz w lokalnym `.env` klucz `OPENAI_API_KEY` i model, np. `OPENAI_MODEL=gpt-6-luna`.
+2. Uruchom `.\.venv\Scripts\python.exe -m scripts.start --ai`.
+
+Bez `--ai` klucz nie jest używany, a płatne wywołania są zablokowane. Limity zmienisz w Ustawieniach.
+Po wyczerpaniu budżetu lub błędzie API zgłoszenie przejmuje konsultant. Treść zgłoszeń trafia wtedy do OpenAI,
+po usunięciu rozpoznanych sekretów.
+
+Praca na [własnej bazie](docs/reference.md#przygotowanie-bazy-backendu), bez przykładowych danych:
 
 ```powershell
 .\.venv\Scripts\python.exe -m alembic upgrade head
@@ -73,6 +85,10 @@ node tests/automation_browser.mjs
 
 Testy używają prawdziwego PostgreSQL w tymczasowych bazach i prawdziwej przeglądarki, bez płatnych wywołań.
 [Pełna lista scenariuszy](docs/reference.md#testy-integracyjne).
+
+## Jak powstał projekt
+
+Kod, testy i dokumentacja powstały z pomocą AI (Claude Code), pod kierunkiem autora.
 
 ## Dokumentacja
 
