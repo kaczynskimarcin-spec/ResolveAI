@@ -202,6 +202,9 @@ na endpointach automatyzacji. Nie trafia do frontendu. SDK ma timeout i brak ret
 niepewny koszt pozostaje zarezerwowany. Awaria bazy zwraca bezpieczne 503, bez SQL,
 parametrów i connection stringów. `/health` nadal oznacza żywotność procesu.
 
-Do rzeczywistego wdrożenia pozostają SSO/RBAC, HTTPS, audyt tożsamości i retencja,
-kopia/restore, kalendarze SLA, powiadomienia i testy obciążenia. Portfolio nie ma
-SLA dostępności, gwarancji exactly-once dostawcy ani zweryfikowanej skuteczności AI.
+Lokalne demo działa bez logowania. Tryb pilotażowy ma osobną bazę, logowanie i role.
+Moduł [auth.py](../app/auth.py) obsługuje również opcjonalne logowanie przez OIDC.
+
+Przed wdrożeniem poza środowiskiem lokalnym trzeba sprawdzić konfigurację HTTPS,
+uprawnienia, retencję danych, kopie zapasowe i odtwarzanie oraz zachowanie pod obciążeniem.
+[Wyniki testów](validation-report.md) dotyczą danych przykładowych.

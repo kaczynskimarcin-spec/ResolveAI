@@ -1,7 +1,7 @@
 # ResolveAI
 
 Service Desk IT wspierany przez AI: portal pracownika, automatyczny triage i odpowiedzi z firmowej bazy wiedzy.
-Integracja z OpenAI jest wbudowana i czeka na klucz API. Bez klucza te same kroki wykonują bezpłatne reguły lokalne.
+Domyślnie działają bezpłatne reguły lokalne. Opcjonalny tryb OpenAI wymaga klucza API i uruchomienia z flagą `--ai`.
 FastAPI, PostgreSQL i interfejs HTML/CSS/JavaScript bez frameworków.
 
 ## Co dzieje się samo
@@ -27,7 +27,7 @@ Potrzebne: Docker, Python 3.13 i plik `.env` ([jak go przygotować](reference.md
 ```powershell
 py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-docker compose up -d --wait
+docker compose up -d --wait postgres
 .\.venv\Scripts\python.exe -m scripts.init_database
 .\.venv\Scripts\python.exe -m scripts.start
 ```
@@ -85,10 +85,6 @@ node tests/automation_browser.mjs
 
 Testy używają prawdziwego PostgreSQL w tymczasowych bazach i prawdziwej przeglądarki, bez płatnych wywołań.
 [Pełna lista scenariuszy](reference.md#testy-integracyjne).
-
-## Jak powstał projekt
-
-Kod, testy i dokumentacja powstały z pomocą AI (Claude Code), pod kierunkiem autora.
 
 ## Dokumentacja
 

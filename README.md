@@ -8,7 +8,7 @@ Working in IT support, I wanted employees to be able to say “My VPN won’t co
 
 ## A day at Orion Works
 
-I used local rules and 60 sample tickets from a fictional company. Six teams share the queue. [Eight tickets are open](docs/screenshots/desk.png) and 52 are resolved.
+Six teams share the queue at Orion Works, a fictional company. A fresh [demo database](demo/README.md) starts with 50 sample tickets and one overdue SLA case. The screenshots show a session with local rules, [eight open tickets](docs/screenshots/desk.png) and 52 resolved.
 
 ![Resolved tickets and their assigned teams](docs/screenshots/resolved.png)
 

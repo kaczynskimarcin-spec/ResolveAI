@@ -156,5 +156,4 @@ Maksymalnie 200 fragmentów w jednej ręcznej operacji indeksowania; cache-only 
 obsługuje maks. 2000 fragmentów. Nowy tekst/model/wymiar wymaga nowego wektora.
 `employee_only:true` nigdy nie wysyła wewnętrznych artykułów do embeddingów tego wyszukiwania.
 
-Nie implementowano automatycznego finansowania zapytań nowych zgłoszeń ani ANN/pgvector.
-To świadoma granica lokalnego portfolio i żądania braku automatycznych opłat.
+Wyszukiwanie semantyczne wymaga osobnego zatwierdzenia kosztu. Indeks nie używa ANN ani pgvector.

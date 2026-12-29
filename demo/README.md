@@ -36,7 +36,7 @@ Nowa wersja zestawu dostaje nową bazę; bazy z poprzednich wersji pozostają ni
 Świeża kopia obok istniejącej (dozwolony prefiks `resolveai_demo_`):
 
 ```powershell
-.\.venv\Scripts\python.exe -m scripts.start --database resolveai_demo_cv2 --port 8002
+.\.venv\Scripts\python.exe -m scripts.start --database resolveai_demo_local --port 8002
 ```
 
 Bez opcji `--ai` płatne AI jest zablokowane na serwerze: próba włączenia go lub podniesienia budżetu zwraca 403,
